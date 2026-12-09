@@ -1,0 +1,25 @@
+name: Validate dictionary sync
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/update-dicts.yml"
+      - ".github/workflows/validate-dict-sync.yml"
+      - ".github/scripts/sync-dicts.sh"
+      - ".github/tests/dict-sync.py"
+
+permissions:
+  contents: read
+
+jobs:
+  offline-fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          sparse-checkout: /.github/
+          sparse-checkout-cone-mode: false
+      - name: Exercise nightly sync against an offline archive
+        run: python3 .github/tests/dict-sync.py
