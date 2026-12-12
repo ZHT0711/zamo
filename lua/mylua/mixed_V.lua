@@ -46,14 +46,6 @@
 --        公历转农历、日期偏移、V 空输入输出当天信息。
 
 
-local function startsWith(str, start)
-    return string.sub(str, 1, string.len(start)) == start
-end
-
-local function truncateFromStart(str, truncateStr)
-    return string.sub(str, string.len(truncateStr) + 1)
-end
-
 -- ‌四舍六入五取偶法‌（来自 calculator.lua）
 -- -- 基于 https://github.com/baopaau/rime-lua-collection/blob/master/calculator_translator.lua
 local function round2(x, dc)
@@ -93,8 +85,8 @@ local function yield_weekday(seg, input, target_time)
     yield_cand(seg, input, WEEKDAY_NAMES[wday + 1], "")
 end
 
-local function format_number_without_trailing_zeros(num)
-    local s = string.format("%.2f", num):gsub("0+$", ""):gsub("%.$", "")
+local function format_number_without_trailing_zeros(approx)
+    local s = approx:gsub("0+$", ""):gsub("%.$", "")
     return s == "" and "0" or s
 end
 
@@ -168,7 +160,11 @@ local dot              = "点"
 local digitRegular     = { [0] = "零", "一", "二", "三", "四", "五", "六", "七", "八", "九" }
 local digitLower       = { [0] = "〇", "一", "二", "三", "四", "五", "六", "七", "八", "九" }
 local digitUpper       = { [0] = "零", "壹", "贰", "叁", "肆", "伍", "陆", "柒", "捌", "玖" }
-local digitHalfWidth   = { [0] = "0", "1", "2", "3", "4", "5", "6", "7", "8", "9" }
+-- 同时使用数字键和字符串键，让 gsub 直接查表。
+for i = 0, 9 do
+    local key = tostring(i)
+    digitRegular[key], digitLower[key], digitUpper[key] = digitRegular[i], digitLower[i], digitUpper[i]
+end
 local unitLower        = { "", "十", "百", "千" }
 local unitUpper        = { "", "拾", "佰", "仟" }
 local bigUnit          = { "万", "亿" }
@@ -262,7 +258,7 @@ local function translateInt(str, digit, unit, bigUnit)
 end
 
 local function mapDigits(str, digit)
-    return str:gsub("%d", function(c) return digit[tonumber(c)] or c end)
+    return str:gsub("%d", digit)
 end
 
 -- 轉換小數部分, 金額風格, 0123 -> 零角一分二釐
@@ -283,39 +279,22 @@ local function translateRegular(input)
     return res:gsub("^一十", "十")
 end
 
-local function translateUpper(input)
-    return translateInt(input.int, digitUpper, unitUpper, bigUnit)
-        .. (input.dot ~= "" and (dot .. mapDigits(input.frac, digitUpper)) or "")
-end
-
-local function translateLower(input)
-    return translateInt(input.int, digitLower, unitLower, bigUnit)
-        .. (input.dot ~= "" and (dot .. mapDigits(input.frac, digitLower)) or "")
-end
-
-local function translateHalfWidth(input)
-    return mapDigits(input.int, digitHalfWidth)
-        .. (input.dot ~= "" and ("." .. mapDigits(input.frac, digitHalfWidth)) or "")
-end
-
--- 金額轉換
-local function translateCurrency(input, digit, unit, bigUnit)
-    local intPart = translateInt(input.int, digit, unit, bigUnit)
-    local fracPart = translateFracCurrency(input.frac or "", digit, currencyFracUnit)
-    return intPart .. currencyUnit .. fracPart
-end
-
-local function translateNumStr(str)
-    local input = parseNumStr(str)
-    local result = {
-        { "〔常規〕", translateRegular(input), },
-        { "〔編號〕", mapDigits(str, digitLower):gsub("%.", dot) },
-        { "〔大寫〕", translateUpper(input) },
-        { "〔金額大寫〕", translateCurrency(input, digitUpper, unitUpper, bigUnit) },
-        { "〔金額小寫〕", translateCurrency(input, digitLower, unitLower, bigUnit) },
-        { "〔半角〕", translateHalfWidth(input), },
-    }
-    return result
+-- 逐个生成候选；仅请求前几项时不做后面的金额转换。
+local function yield_numbers(input, seg, str, int, decimal, frac)
+    if int == "" then int = "0" end
+    local number = {int = int, dot = decimal, frac = frac}
+    local start, finish = seg.start, seg._end
+    yield(Candidate(input, start, finish, translateRegular(number), "〔常規〕"))
+    yield(Candidate(input, start, finish, mapDigits(str, digitLower):gsub("%.", dot), "〔編號〕"))
+    local upper = translateInt(int, digitUpper, unitUpper, bigUnit)
+    local suffix = decimal ~= "" and dot .. mapDigits(frac, digitUpper) or ""
+    yield(Candidate(input, start, finish, upper .. suffix, "〔大寫〕"))
+    yield(Candidate(input, start, finish,
+        upper .. currencyUnit .. translateFracCurrency(frac, digitUpper, currencyFracUnit), "〔金額大寫〕"))
+    local lower = translateInt(int, digitLower, unitLower, bigUnit)
+    yield(Candidate(input, start, finish,
+        lower .. currencyUnit .. translateFracCurrency(frac, digitLower, currencyFracUnit), "〔金額小寫〕"))
+    yield(Candidate(input, start, finish, int .. decimal .. frac, "〔半角〕"))
 end
 
 -------------------------------------------------------------
@@ -366,55 +345,36 @@ local function year_days(year)
     return (year % 400 == 0 or (year % 4 == 0 and year % 100 ~= 0)) and 366 or 365
 end
 
--- 公历某月天数
+local month_sizes = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31}
+local month_offsets = {0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334}
 local function month_days(year, month)
-    if month == 2 then return year_days(year) == 366 and 29 or 28 end
-    return ({ 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 })[month]
+    if month == 2 and year_days(year) == 366 then return 29 end
+    return month_sizes[month]
 end
 
--- 公历整数日序（从公元 1 年 1 月 1 日起算，不含时区影响；闰年规则内建）
+-- 从公元 1 年 1 月 1 日起算，按月累计值直接求日序。
 local function gregorian_day_number(year, month, day)
-    local previous_year = year - 1
-    local day_number = 365 * previous_year + math.floor(previous_year / 4)
-        - math.floor(previous_year / 100) + math.floor(previous_year / 400) + day
-    for previous_month = 1, month - 1 do
-        day_number = day_number + month_days(year, previous_month)
-    end
-    return day_number
+    local previous = year - 1
+    local leap = (month > 2 and year_days(year) == 366) and 1 or 0
+    return 365 * previous + math.floor(previous / 4) - math.floor(previous / 100)
+        + math.floor(previous / 400) + month_offsets[month] + leap + day
 end
 
--- 农历年表：惰性解析 + 缓存，只在首次查询时构建一次
-local lunar_years_cache = nil
-local function lunar_years()
-    if lunar_years_cache then return lunar_years_cache end
-    local years = {}
-    for year_index, encoded_year in ipairs(LunarData) do
-        local year = year_index + 1898
-        local month_size_bits = tonumber(encoded_year:sub(1, 3), 16)
-        local leap_month = tonumber(encoded_year:sub(5, 5), 16)
-        local new_year_mmdd = tonumber(encoded_year:sub(6, 7), 16)
-        local months = {}
-        for month = 1, 12 do
-            months[#months + 1] = {
-                month = month,
-                leap = 0,
-                days = 29 + math.floor(month_size_bits / 2 ^ (12 - month)) % 2,
-            }
-            if month == leap_month then
-                months[#months + 1] = {
-                    month = month,
-                    leap = 1,
-                    days = 29 + tonumber(encoded_year:sub(4, 4)),
-                }
-            end
-        end
-        years[year] = {
-            new_year = gregorian_day_number(year, math.floor(new_year_mmdd / 100), new_year_mmdd % 100),
-            months = months,
-        }
-    end
-    lunar_years_cache = years
-    return years
+-- 表首是 1899 年，供 1900 年春节前的日期使用。每次只解码需要的年份。
+local lunar_cache = {}
+local function lunar_year(year)
+    local cached = lunar_cache[year]
+    if cached then return cached end
+    local data = LunarData[year - 1898]
+    local mmdd = tonumber(data:sub(6, 7), 16)
+    cached = {
+        new_year = gregorian_day_number(year, math.floor(mmdd / 100), mmdd % 100),
+        month_bits = tonumber(data:sub(1, 3), 16),
+        leap_month = tonumber(data:sub(5, 5), 16),
+        leap_days = 29 + tonumber(data:sub(4, 4)),
+    }
+    lunar_cache[year] = cached
+    return cached
 end
 
 -- 公历 → 农历
@@ -428,21 +388,31 @@ local function solarToLunar(gregorian)
         return "日期无效"
     end
 
-    local years = lunar_years()
     local day_number = gregorian_day_number(year, month, day)
     local lunarYear = year
-    if day_number < years[lunarYear].new_year then lunarYear = lunarYear - 1 end
-    local remaining_days = day_number - years[lunarYear].new_year
-
+    local data = lunar_year(year)
+    if day_number < data.new_year then
+        lunarYear = year - 1
+        data = lunar_year(lunarYear)
+    end
+    local remaining = day_number - data.new_year
     local lunarMonth, isLeap, lunarDay
-    for _, month_info in ipairs(years[lunarYear].months) do
-        if remaining_days < month_info.days then
-            lunarMonth = month_info.month
-            isLeap = month_info.leap == 1
-            lunarDay = remaining_days + 1
+    local mask = 2048
+    for i = 1, 12 do
+        local days = 29 + math.floor(data.month_bits / mask) % 2
+        mask = mask / 2
+        if remaining < days then
+            lunarMonth, isLeap, lunarDay = i, false, remaining + 1
             break
         end
-        remaining_days = remaining_days - month_info.days
+        remaining = remaining - days
+        if i == data.leap_month then
+            if remaining < data.leap_days then
+                lunarMonth, isLeap, lunarDay = i, true, remaining + 1
+                break
+            end
+            remaining = remaining - data.leap_days
+        end
     end
     if not lunarDay then return "年份超出范围" end
 
@@ -494,6 +464,7 @@ end
 -- 引导部分
 -------------------------------------------------------------
 local M = {}
+local V_BYTE, R_BYTE = string.byte('V'), string.byte('r')
 
 function M.init(env)
     env.name_space = env.name_space:gsub('^*', '')
@@ -502,23 +473,27 @@ end
 
 function M.func(input, seg, env)
     local express, is_rq
-    if startsWith(input, M.prefix) then
-        express = truncateFromStart(input, M.prefix)
+    local first = input:byte(1)
+    local prefix = M.prefix
+    if (prefix == 'V' and first == V_BYTE) or
+        (prefix ~= 'V' and input:sub(1, #prefix) == prefix) then
+        express = input:sub(#prefix + 1)
         is_rq = false
-    elseif input:match("^rq[+-]") then
+    elseif first == R_BYTE and input:match("^rq[+-]") then
         express = input
         is_rq = true
     else
         return
     end
-    local current_time = os.time()
     -- 无任何内容：输出当前日期、时间戳、农历
     if express == "" then
-        local lunar = solarToLunar(os.date('%Y%m%d', current_time))
+        local current_time = os.time()
+        local compact = os.date('%Y%m%d', current_time)
         yield_cand(seg, input, os.date('%Y/%m/%d', current_time), "")
         yield_cand(seg, input, os.date('%Y-%m-%d', current_time), "")
-        yield_cand(seg, input, os.date('%Y%m%d', current_time), "")
+        yield_cand(seg, input, compact, "")
         yield_cand(seg, input, string.format('%d', current_time), "")
+        local lunar = solarToLunar(compact)
         yield_cand(seg, input, lunar:match("%) (.+)") or lunar, "")
         return
     end
@@ -536,7 +511,7 @@ function M.func(input, seg, env)
     -- 处理仅月.日/ 格式
     local mm, dd = express:match("^(%d%d?)[%.%/](%d%d?)/$")
     if mm and dd then
-        yield_date_group(seg, input, os.date('%Y', current_time), mm, dd)
+        yield_date_group(seg, input, os.date('%Y', os.time()), mm, dd)
         return
     end
     -- 日期偏移：rq 入口管偏移，Vrq 继续管“今天”
@@ -555,7 +530,7 @@ function M.func(input, seg, env)
             yield_cand(seg, input, "日期偏移超出范围", "〔錯誤〕")
             return
         end
-        local target_time = current_time + rq_offset * 86400
+        local target_time = os.time() + rq_offset * 86400
         local ok_date, target_date = pcall(os.date, '%Y/%m/%d', target_time)
         local ok_compact, target_compact = pcall(os.date, '%Y%m%d', target_time)
         if not ok_date or not ok_compact or not target_date or not target_compact then
@@ -574,6 +549,7 @@ function M.func(input, seg, env)
     end
     -- 时间格式
     if express == 'sj' then
+        local current_time = os.time()
         yield_cand(seg, input, os.date('%Y-%m-%d %H:%M:%S', current_time), "本地")
         yield_cand(seg, input, os.date('!%Y-%m-%d %H:%M:%S', current_time), "UTC")
         yield_cand(seg, input, os.date('%Y-%m-%dT%H:%M:%S+08:00', current_time), "ISO8601")
@@ -582,6 +558,7 @@ function M.func(input, seg, env)
     end
     -- 星期
     if express == 'week' or express == 'xq' then
+        local current_time = os.time()
         yield_weekday(seg, input, current_time)
         local wday = tonumber(os.date("%w", current_time))
         local weekdayTs = {"星期天", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"}
@@ -607,11 +584,10 @@ function M.func(input, seg, env)
             -- 使用新的数字转换函数：|result| >= 1e13 时 0.01 精度已无意义，跳过
             if math.abs(result) < 1e13 then
                 local approx = string.format("%.2f", round2(result, 0.01))
-                local new_param = format_number_without_trailing_zeros(approx)
-                local conversions = translateNumStr(new_param)
                 yield(Candidate(input, seg.start, seg._end, approx, "〔捨入〕"))
-                yield(Candidate(input, seg.start, seg._end, conversions[1][2], conversions[1][1]))
-                -- yield(Candidate(input, seg.start, seg._end, conversions[3][2], conversions[3][1]))
+                -- 计算结果只显示常规读法，无需生成另外五项。
+                local number = parseNumStr(format_number_without_trailing_zeros(approx))
+                yield(Candidate(input, seg.start, seg._end, translateRegular(number), "〔常規〕"))
             end
         else
             local comment = result == FACTORIAL_ERROR and FACTORIAL_ERROR or "表達式"
@@ -619,10 +595,7 @@ function M.func(input, seg, env)
         end
     else
         -- 纯数字输入，直接转换
-        local conversions = translateNumStr(express)
-        for i = 1, #conversions do
-            yield(Candidate(input, seg.start, seg._end, conversions[i][2], conversions[i][1]))
-        end
+        yield_numbers(input, seg, express, part_int, part_dot, part_dec)
     end
 end
 

@@ -17,14 +17,13 @@ local function fini(env)
 end
 
 local function processor(key_event, env)
-    local context = env.engine.context
-    
-    -- 检查是否按下配置的按键
+    -- 先判断按键，普通按键无需读取引擎上下文。
     if key_event:repr() ~= env.commit_comment_key then
         return 2
     end
     
     -- 检查是否有候选菜单
+    local context = env.engine.context
     if not context:has_menu() then
         return 2
     end

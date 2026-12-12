@@ -22,12 +22,8 @@ local superscript_map = {
 }
 
 local function remove_pinyin_tone(s)
-    if not s:find('[\128-\255]') then return s end
-    local result = {}
-    for uchar in s:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
-        result[#result + 1] = tone_map[uchar] or uchar
-    end
-    return table.concat(result)
+    -- 当前表的所有键都是双字节字符，gsub 对未命中的字符保留原文。
+    return (s:gsub("[\194-\223][\128-\191]", tone_map))
 end
 
 -- ----------------------
@@ -62,18 +58,19 @@ function CF.get_comment(cand, env)
     local dict = CF.get_dict(env)
     if not dict then return "" end
 
-    local raw = env.chaifen_cache[cand.text]
+    local text = cand.text
+    local raw = env.chaifen_cache[text]
     if raw == nil then
-        raw = dict:lookup(cand.text)
+        raw = dict:lookup(text)
         local queue = env.chaifen_queue
         if #queue < 1024 then
-            queue[#queue + 1] = cand.text
+            queue[#queue + 1] = text
         else
             env.chaifen_cache[queue[env.chaifen_head]] = nil
-            queue[env.chaifen_head] = cand.text
+            queue[env.chaifen_head] = text
             env.chaifen_head = env.chaifen_head % 1024 + 1
         end
-        env.chaifen_cache[cand.text] = raw and raw ~= "" and raw or false
+        env.chaifen_cache[text] = raw and raw ~= "" and raw or false
     end
     if not raw or raw == "" then return "" end
 
@@ -206,13 +203,9 @@ end
 -- ----------------------
 -- # 辅助码提示或带调全拼注释模块 (Fuzhu)
 -- ----------------------
-local function get_fz_comment(cand, env, initial_comment, use_tone)
-    local length = utf8.len(cand.text)
-    if length > env.settings.candidate_length then
-        return ""
-    end
-    local auto_delimiter = env.settings.auto_delimiter or " "
-    local first_segment = initial_comment:match(env.settings.fz_segment_pattern) or ""
+local function get_fz_comment(settings, initial_comment, use_tone)
+    local auto_delimiter = settings.auto_delimiter or " "
+    local first_segment = initial_comment:match(settings.fz_segment_pattern) or ""
     -- 无辅助码时直接返回，避免创建段落数组及二次遍历。
     if not first_segment:find(";", 1, true) then
         return initial_comment:gsub(auto_delimiter, " ")
@@ -220,7 +213,7 @@ local function get_fz_comment(cand, env, initial_comment, use_tone)
 
     local fuzhu_comments = {}
     local extract_pattern = use_tone and "^(.-);" or ";(.+)$"
-    for segment in initial_comment:gmatch(env.settings.fz_segment_pattern) do
+    for segment in initial_comment:gmatch(settings.fz_segment_pattern) do
         local value = segment:match(extract_pattern)
         if value and value ~= "" then
             fuzhu_comments[#fuzhu_comments + 1] = value
@@ -232,15 +225,16 @@ end
 local SV = {}
 
 -- 工具：取光标前的编码（安全处理 caret 越界）
-local function front_input(ctx)
+local function front_input(ctx, input)
     if not ctx then return "" end
-    local raw_full = ctx.input or ""
+    local raw_full = input or ctx.input or ""
     local caret    = ctx.caret_pos or #raw_full
     if caret < 0 then
         caret = 0
     elseif caret > #raw_full then
         caret = #raw_full
     end
+    if caret == #raw_full then return raw_full end
     return raw_full:sub(1, caret)
 end
 
@@ -302,16 +296,10 @@ end
 -- # preedit 数字转上标 & force_upper_aux 双大写辅助码隐藏
 -- 整合自文件2的 apply_tone_preedit 函数
 -- ----------------------
-local function apply_tone_preedit(env, cand, skip_tone_preedit)
-    if skip_tone_preedit or not cand then return end
-    local original = cand.preedit
-    if not original or not original:find("[A-Z%d]") then return end
-
-    -- 判断首选是否为纯英文（通过匹配是否全由英文字符组成且不含中文）
-    if cand.text:match("^[%a%p%s]+$") then
-        return
+local function apply_tone_preedit(env, cand, original)
+    if not original:find("[A-Z%d]") or cand.text:match("^[%a%p%s]+$") then
+        return original
     end
-
     -- 2. 加载配置
     local aux_symbol = env.settings.aux_symbol
 
@@ -341,7 +329,7 @@ local function apply_tone_preedit(env, cand, skip_tone_preedit)
             return body .. mapped
         end)
     end
-    if preedit ~= original then cand.preedit = preedit end
+    return preedit
 end
 
 -- ----------------------
@@ -376,6 +364,11 @@ function ZH.init(env)
     settings.corrector_left, settings.corrector_right = settings.corrector_type:match("^(.-)comment(.-)$")
     settings.fz_segment_pattern = "[^" .. auto_delimiter .. "]+"
     settings.pinyin_segment_pattern = "[^" .. auto_delimiter .. manual_delimiter .. "]+"
+    local delimiters = (auto_delimiter .. manual_delimiter):gsub("(%W)", "%%%1")
+    settings.preedit_separator = delimiters ~= "" and ("[" .. delimiters .. "]") or nil
+    env.comment_cache = {}
+    env.comment_queue = {}
+    env.comment_head = 1
     env.tone_map = {}
     for d = 0, 9 do
         local k = tostring(d)
@@ -392,229 +385,190 @@ function ZH.fini(env)
     SV.fini(env)
     env.corrections_cache = nil
     env.tone_map = nil
+    env.comment_cache, env.comment_queue, env.comment_head = nil, nil, nil
 end
+
+-- 只存字符串、数字和拆分结果，不跨轮保留 Candidate 或 Context。
+-- 过长的动态句子不进缓存。相同注释可以共用音节和辅码。
+local COMMENT_LIMIT = 512
+local MAX_BYTES = 192
+local function comment_info(env, raw)
+    local info = env.comment_cache[raw]
+    if info then return info end
+    local settings = env.settings
+    local clean = raw:gsub(settings.quick_code_indicator, ''):gsub(settings.pin_indicator, '')
+    info = { clean = clean }
+    if #raw <= MAX_BYTES then
+        local queue, head = env.comment_queue, env.comment_head
+        if queue[head] then env.comment_cache[queue[head]] = nil end
+        queue[head] = raw
+        env.comment_cache[raw] = info
+        env.comment_head = head % COMMENT_LIMIT + 1
+    end
+    return info
+end
+
+local function get_pinyins(info, settings)
+    if info.pinyins then return info.pinyins end
+    local result = {}
+    for seg in info.clean:gmatch(settings.pinyin_segment_pattern) do
+        local py = seg:match("^[^;]+")
+        if py then result[#result + 1] = py:gsub("[%[%]]", "") end
+    end
+    info.pinyins = result
+    return result
+end
+
+-- 同一轮内连续的候选通常共用 preedit。把原文、分隔符和后缀只拆一次。
+-- slots 记录可替换项，out 的这些位置每次都会覆盖，不能沿用上一候选的音节。
+local function split_preedit(raw, settings, superscript)
+    local out, slots = {}, {}
+    local pos = 1
+    while pos <= #raw do
+        local sep = settings.preedit_separator and raw:find(settings.preedit_separator, pos)
+        local part = raw:sub(pos, sep and sep - 1 or #raw)
+        if part ~= "" then
+            out[#out + 1] = part
+            if not superscript or #part >= 2 then
+                local slot = { index = #out, raw = part }
+                if superscript then
+                    slot.suffix = part:sub(3):gsub(".", superscript_map)
+                elseif not settings.is_zamo_pro then
+                    if not sep and #part == 1 then
+                        slot.initial = true
+                        slot.keep = part:lower():find("[scz]") ~= nil
+                    elseif settings.tone_isolate then
+                        slot.suffix = part:match("[%a]+([^%a]+)")
+                    end
+                end
+                slots[#slots + 1] = slot
+            end
+        end
+        if not sep then break end
+        out[#out + 1] = settings.visual_delim
+        pos = sep + 1
+    end
+    return { raw = raw, out = out, slots = slots }
+end
+
+local function render_preedit(info, plan, settings, full)
+    local pinyins = get_pinyins(info, settings)
+    local out, slots = plan.out, plan.slots
+    for i = 1, #slots do
+        local slot = slots[i]
+        local py = pinyins[i]
+        local value = slot.raw
+        if py then
+            if slot.initial then
+                local prefix = py:sub(1, 2)
+                if not slot.keep and (prefix == "zh" or prefix == "ch" or prefix == "sh") then
+                    value = prefix
+                end
+            else
+                value = slot.suffix and py .. slot.suffix or py
+            end
+        end
+        out[slot.index] = value
+    end
+    local rendered = table.concat(out)
+    if full then rendered = remove_pinyin_tone(rendered) end
+    return rendered
+end
+
+-- 由高到低找最后生效的注释。覆盖已有结果的分支命中时，低优先级查表可以省掉。
+local function base_comment(cand, text, info, env, radical, chaifen, hint, tone)
+    local clean = info.clean
+    if clean:find("~", 1, true) or clean:find("☯", 1, true) then
+        return (clean:gsub("~", " "):gsub("☯", " "))
+    end
+    if radical then return get_az_comment(cand, env, clean) end
+    if env.corrections_cache then
+        local correction = CR.get_comment(cand, env)
+        if correction and correction ~= "" then return correction end
+    end
+    if chaifen then
+        local split = CF.get_comment(cand, env)
+        if split and split ~= "" then return split end
+    end
+    if (hint or tone) and utf8.len(text) <= env.settings.candidate_length then
+        local field = tone and "tone" or "aux"
+        if not info[field] then info[field] = get_fz_comment(env.settings, clean, tone) end
+        return info[field]
+    end
+    return ""
+end
+
+local markers = {
+    user_phrase = "", user_table = "", down = "",
+    aux = "󰚔", sentence = "󱙻", model = "󱚤",
+}
 
 function ZH.func(input, env)
     local settings = env.settings
-    local quick_code_indicator = settings.quick_code_indicator
-    local pin_indicator = settings.pin_indicator
     local context = env.engine.context
-    local input_str = context.input
-    local is_radical_mode = zamo.is_in_radical_mode(env)
-    local is_zamo_pro = settings.is_zamo_pro
-    local should_skip_candidate_comment = zamo.is_function_mode_active(context) or input_str == ""
-    local is_tone_comment = env.engine.context:get_option("tone_hint")
-    local is_comment_hint = env.engine.context:get_option("fuzhu_hint")
-    local is_chaifen_enabled = env.engine.context:get_option("chaifen_switch")
-    --preedit相关声明
-    local auto_delimiter = env.settings.auto_delimiter
-    local manual_delimiter = env.settings.manual_delimiter
-    local visual_delim = settings.visual_delim
-    local tone_isolate = settings.tone_isolate
-    local is_tone_display = context:get_option("tone_display")
-    local is_full_pinyin = context:get_option("full_pinyin")
-    local is_superscript_mode = context:get_option("superscript_fuzhu") -- 辅助码角标模式开关
-    local raw_in = front_input(context)
-    local skip_tone_preedit = input_str:match("%d%d") ~= nil
+    local code = context.input
+    local radical = zamo.is_in_radical_mode(env)
+    local skip_comment = zamo.is_function_mode_active(context) or code == ""
+    local tone = context:get_option("tone_hint")
+    local hint = context:get_option("fuzhu_hint")
+    local chaifen = context:get_option("chaifen_switch")
+    local full = context:get_option("full_pinyin")
+    local superscript = context:get_option("superscript_fuzhu")
+    local rewrite = not radical and (superscript or full or context:get_option("tone_display"))
+    local mode = (superscript and 2 or 0) + (full and 1 or 0)
+    local decorate = not skip_comment and not code:find("%d%d")
+    local raw_in = front_input(context, code)
+    local save = raw_in ~= "" and env._saved_input_for_seq ~= raw_in
+    local plan
 
     for cand in input:iter() do
-        local genuine_cand = cand:get_genuine()
-        local preedit = genuine_cand.preedit or ""
-        local initial_comment = genuine_cand.comment or ""
-        initial_comment = initial_comment:gsub(quick_code_indicator, '')
-        initial_comment = initial_comment:gsub(pin_indicator, '')
-        local final_comment = initial_comment
-        
-        SV.update_preedit(env, preedit, raw_in) --储存到环境变量
-        
-        -- preedit相关处理只跳过 preedit，不影响注释
-        if is_radical_mode then
-            goto after_preedit
+        local genuine = cand:get_genuine()
+        local original = genuine.preedit or ""
+        if save and original ~= "" then
+            SV.update_preedit(env, original, raw_in)
+            save = false
         end
-        if not is_tone_display and not is_full_pinyin and not is_superscript_mode then
-            goto after_preedit
-        end
-        if (not initial_comment or initial_comment == "") then
-            goto after_preedit
-        end
-        
-        do
-            -- 拆分 preedit
-            local input_parts = {}
-            local segment_start = 1
-            for i = 1, #preedit do
-                local char = preedit:sub(i, i)
-                if char == auto_delimiter or char == manual_delimiter then
-                    if i > segment_start then
-                        input_parts[#input_parts + 1] = preedit:sub(segment_start, i - 1)
-                    end
-                    input_parts[#input_parts + 1] = char
-                    segment_start = i + 1
-                end
-            end
-            if segment_start <= #preedit then
-                input_parts[#input_parts + 1] = preedit:sub(segment_start)
-            end
 
-            -- 拆分拼音段（comment）
-            local pinyin_segments = {}
-            for segment in string.gmatch(initial_comment, settings.pinyin_segment_pattern) do
-                local pinyin = segment:match("^[^;]+")
-                if pinyin then
-                    pinyin = pinyin:gsub("[%[%]]", "")  --去掉英文词库编码中的[]
-                    table.insert(pinyin_segments, pinyin)
-                end
-            end
-
-            -- 替换逻辑
-            local pinyin_index = 1
-            
-            -- **角标模式：前两位拼音，后续转角标**
-            if is_superscript_mode then
-                for i, part in ipairs(input_parts) do
-                    if part == auto_delimiter or part == manual_delimiter then
-                        input_parts[i] = visual_delim
-                    else
-                        if #part >= 2 and pinyin_index <= #pinyin_segments then
-                            local first_part = pinyin_segments[pinyin_index]
-                            pinyin_index = pinyin_index + 1
-                            
-                            -- 后续部分转角标
-                            local mapped_remaining = part:sub(3):gsub(".", superscript_map)
-                            input_parts[i] = first_part .. mapped_remaining
-                        end
-                    end
-                end
-            -- **普通模式：原有逻辑**
+        local info
+        if rewrite or not skip_comment then
+            info = comment_info(env, genuine.comment or "")
+        end
+        local preedit = original
+        if rewrite and info.clean ~= "" then
+            -- 每条注释只保留最近一种编码和显示模式。开关切换不会串用结果。
+            if info.raw_preedit == original and info.mode == mode then
+                preedit = info.rendered
             else
-                for i, part in ipairs(input_parts) do
-                    if part == auto_delimiter or part == manual_delimiter then
-                        input_parts[i] = visual_delim
-                    else
-                        local py = pinyin_segments[pinyin_index]
-
-                        if py then
-                            if is_zamo_pro then
-                                input_parts[i] = py
-                                pinyin_index = pinyin_index + 1
-                            elseif i == #input_parts and #part == 1 then
-                                local prefix = py:sub(1, 2)
-                                local first_char = part:sub(1,1):lower()
-                                if first_char == "s" or first_char == "c" or first_char == "z" then
-                                    input_parts[i] = part
-                                else
-                                    if prefix == "zh" or prefix == "ch" or prefix == "sh" then
-                                        input_parts[i] = prefix
-                                    else
-                                        input_parts[i] = part
-                                    end
-                                end
-                            else
-                                if tone_isolate then
-                                    local _, tone = part:match("([%a]+)([^%a]+)")
-                                    input_parts[i] = py .. (tone or "")
-                                else
-                                    input_parts[i] = py
-                                end
-                                pinyin_index = pinyin_index + 1
-                            end
-                        end
-                    end
+                if not plan or plan.raw ~= original then
+                    plan = split_preedit(original, settings, superscript)
+                end
+                preedit = render_preedit(info, plan, settings, full)
+                if #original <= MAX_BYTES and #preedit <= MAX_BYTES then
+                    info.raw_preedit, info.mode, info.rendered = original, mode, preedit
                 end
             end
+        end
+        if decorate then preedit = apply_tone_preedit(env, genuine, preedit) end
+        if preedit ~= original then genuine.preedit = preedit end
 
-            if is_full_pinyin then
-                for idx, part in ipairs(input_parts) do
-                    input_parts[idx] = remove_pinyin_tone(part)
+        if not skip_comment then
+            local text = cand.text
+            if text and text ~= "" then
+                local kind = cand.type
+                local final
+                if kind == "pin_tip" then
+                    final = "開始加詞" .. settings.pin_indicator
+                else
+                    final = base_comment(cand, text, info, env, radical, chaifen, hint, tone)
+                    local mark = markers[kind]
+                    if kind == "fixed" then mark = settings.quick_code_indicator end
+                    if kind == "pinned" then mark = settings.pin_indicator end
+                    if mark then final = final .. mark end
                 end
-            end
-
-            genuine_cand.preedit = table.concat(input_parts)
-        end
-        ::after_preedit::
-
-        if should_skip_candidate_comment then
-            yield(genuine_cand)
-            goto continue
-        end
-
-        -- 应用 force_upper_aux 双大写隐藏 & 数字转上标（统一入口，替代原内联逻辑）
-        apply_tone_preedit(env, genuine_cand, skip_tone_preedit)
-        
-        -- 添加对空字符串候选词的检查，跳过注释处理
-        if not cand.text or cand.text == "" then
-            yield(genuine_cand)
-            goto continue
-        end
-        
-        -- 进入注释处理阶段
-        -- ① 辅助码注释或者声调注释
-        if is_comment_hint or is_tone_comment then
-            final_comment = get_fz_comment(cand, env, initial_comment, is_tone_comment)
-        else
-            final_comment = ""
-        end
-
-        -- ② 拆分注释
-        if is_chaifen_enabled then
-            local cf_comment = CF.get_comment(cand, env)
-            if cf_comment and cf_comment ~= "" then  --不为空很重要
-                final_comment = cf_comment
+                if final ~= info.clean then genuine.comment = final end
             end
         end
-
-        -- ③ 错音错字提示
-        if env.settings.corrector_enabled then
-            local cr_comment = CR.get_comment(cand, env)
-            if cr_comment and cr_comment ~= "" then
-                final_comment = cr_comment
-            end
-        end
-
-        -- ④ 反查模式提示
-        if is_radical_mode then
-            local az_comment = get_az_comment(cand, env, initial_comment)
-            if az_comment and az_comment ~= "" then
-                final_comment = az_comment
-            end
-        end
-
-        -- ⑤ 保留~标记并转换为|（优先级高于魔然提示）
-        if initial_comment and (string.find(initial_comment, "~") or string.find(initial_comment, "\226\152\175")) then
-            -- 将~或☯转换为|
-            local converted_comment = initial_comment:gsub("~", " "):gsub("\226\152\175", " ")
-            final_comment = converted_comment
-        end
-
-        -- ⑥ 魔然提示
-        -- 处理用户标记
-         local cand_type = cand.type
-         if cand_type == "fixed" then                            -- 魔然简表
-             final_comment = final_comment .. quick_code_indicator
-         elseif cand_type == "user_phrase" then                  -- 用户字典（自造词）
-             final_comment = final_comment  .. ""
-         elseif cand_type == "user_table" then                         -- table
-             final_comment = final_comment .. ""
-         elseif cand_type == "pinned" then                       -- 魔然pin词
-             final_comment = final_comment .. pin_indicator
-         elseif cand_type == "down" then                         -- 魔然ijrq
-             final_comment = final_comment .. ""
-         elseif cand_type == "aux" then                         -- 魔然词辅
-             final_comment = final_comment .. "󰚔"
-         elseif cand_type == "sentence" then                         -- 万象句子
-             final_comment = final_comment .. "󱙻"
-         elseif cand_type == "pin_tip" then                       -- 魔然pin造词
-             final_comment = "開始加詞" .. pin_indicator
-         elseif cand_type == "model" then                        -- 模型
-             final_comment = final_comment .. "󱚤"
-        end
-
-        -- 应用注释
-        if final_comment ~= initial_comment then
-            genuine_cand.comment = final_comment
-        end
-        yield(genuine_cand)
-        ::continue::
+        yield(genuine)
     end
 end
 return ZH

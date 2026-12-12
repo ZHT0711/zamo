@@ -89,8 +89,7 @@ local AUX_SLOT_CACHE_LIMIT = 4096
 local FULL_AUX_CACHE_LIMIT = 4096
 local COMMENT_CACHE_LIMIT = 4096
 
--- 触发辅助码后，单次按键最多处理这么多候选就停止遍历。
--- 候选框本来也显示不了那么多，超出部分继续跑 get_aux_code/fullAux 纯属浪费。
+-- 触发后最多保留 60 项。phrase_only 跳过的单字与原来一样不计入此限额。
 local MAX_PROCESSED_AFTER_TRIGGER = 60
 
 -- The filter runs once per keystroke and visits every candidate. Keep its
@@ -258,20 +257,15 @@ function AuxFilter.init(env)
 end
 
 function AuxFilter.get_aux_code(env, char)
+    -- 内存词典已经是哈希表，不必为查无此词的情况再维护一份队列。
+    if env.storage_mode ~= "db" then return env.memory_aux_code[char] end
     local cached = env.aux_code_cache[char]
     if cached ~= nil then
         return cached or nil
     end
 
-    local code
-    if env.storage_mode == "db" then
-        if not env.current_aux_file then return nil end
-        local db_key = env.aux_db_prefix .. char
-        code = env.aux_db:fetch(db_key)
-    else
-        code = env.memory_aux_code[char]
-    end
-
+    if not env.current_aux_file then return nil end
+    local code = env.aux_db:fetch(env.aux_db_prefix .. char)
     cache_put(env, "aux_code_cache", "aux_code_cache_queue", "aux_code_cache_head",
         AUX_CODE_CACHE_LIMIT, char, code or false)
     return code
@@ -298,7 +292,10 @@ function AuxFilter.fullAux(env, word)
         local charSlots = env.aux_slot_cache[char]
         if charSlots == nil then
             local charAuxCodes = AuxFilter.get_aux_code(env, char)
-            if charAuxCodes then
+            if charAuxCodes and #charAuxCodes == 2 and not charAuxCodes:find("%s") then
+                -- 最常见的单组双码无需构造两份去重集合。
+                charSlots = {charAuxCodes:sub(1, 1), charAuxCodes:sub(2, 2)}
+            elseif charAuxCodes then
                 charSlots = {}
                 for code in charAuxCodes:gmatch("%S+") do
                     for i = 1, #code do
@@ -412,186 +409,170 @@ function AuxFilter.matchSecondOnly(fullAux, auxStr)
     return false
 end
 
--- 单码只扫描一次；任意字的首码匹配优先于所有次码匹配。
-local function match_single_rank(fullAux, key)
-    local second_matched = false
-    for base = 1, #fullAux, 2 do
-        local first, second = fullAux[base], fullAux[base + 1]
-        if first and first:find(key) then return 1 end
-        if second and second:find(key) then second_matched = true end
+-- 匹配条件每轮只拆一次。普通字母可直接比较单值码位，多值才查找。
+-- 其它字符继续走旧的 Lua 模式匹配，保留已有标点的语义。
+local function match_single_rank(slots, key, phrase, plain)
+    local rank = 0
+    for i = 1, #slots, 2 do
+        local a, b = slots[i], slots[i + 1]
+        if plain then
+            if a == key or (a and #a > 1 and a:find(key, 1, true)) then return 1 end
+            if b == key or (b and #b > 1 and b:find(key, 1, true)) then
+                if phrase then return 1 end
+                rank = 2
+            end
+        else
+            if a and a:find(key) then return 1 end
+            if b and b:find(key) then rank = 2 end
+        end
     end
-    return second_matched and 2 or 0
+    return rank
+end
+
+local function match_pair(slots, first, second)
+    for i = 1, #slots, 2 do
+        local a = slots[i]
+        if a == first or (a and #a > 1 and a:find(first, 1, true)) then
+            local b = slots[i + 1]
+            if b == second or (b and #b > 1 and b:find(second, 1, true)) then
+                return 1
+            end
+        end
+    end
+    return 0
+end
+
+-- 候选真正交给下游时再做整词查询、注释拼接与 Shadow 包装。
+local function annotate(env, cand)
+    local word = cand.text
+    local comment = env.comment_cache[word]
+    if comment == nil then
+        local codes = AuxFilter.get_aux_code(env, word)
+        local slots
+        if not codes or #codes == 0 then slots = AuxFilter.fullAux(env, word) end
+        comment = AuxFilter.get_comment(env, word, codes, slots)
+    end
+    if not comment then return cand end
+
+    if cand:get_dynamic_type() == "Shadow" then
+        local original = cand:get_genuine()
+        return ShadowCandidate(original, original.type, word,
+            original.comment .. cand.comment .. '(' .. comment .. ')')
+    end
+    cand.comment = cand.comment .. '(' .. comment .. ')'
+    return cand
+end
+
+local function emit_bucket(env, bucket, show)
+    if not bucket then return end
+    for i = 1, #bucket do
+        local cand = bucket[i]
+        yield(show and annotate(env, cand) or cand)
+    end
+end
+
+-- 主输入始终显示注释时，仍须把 sentence/model 放在最后。
+local function annotate_main(input, env)
+    local sentences
+    for cand in input:iter() do
+        local kind = cand.type
+        if kind == 'sentence' or kind == 'model' then
+            sentences = sentences or {}
+            sentences[#sentences + 1] = cand
+        else
+            yield(annotate(env, cand))
+        end
+    end
+    emit_bucket(env, sentences, true)
+end
+
+local function parse_aux(env, input_code)
+    local tail = input_code:match(env.trigger_key_string .. "([^,]+)")
+    if not tail then return nil end
+    if not tail:find(env.trigger_key, 1, true) then return tail:sub(1, 2) end
+    local parts = {}
+    for part in tail:gmatch("[^" .. env.trigger_key .. "]+") do
+        parts[#parts + 1] = part:sub(1, 2)
+    end
+    if #parts > 0 then return nil, parts end
 end
 
 function AuxFilter.func(input, env)
     local context = env.engine.context
-    local inputCode = context.input
-    local has_trigger = inputCode:find(env.trigger_key, 1, true) ~= nil
-
-    -- 主输入无需注释时，连辅助码解析和排序数组也不创建。
-    if not has_trigger and env.show_aux_notice ~= "always" then
-        for cand in input:iter() do yield(cand) end
+    local code = context.input
+    if not code:find(env.trigger_key, 1, true) then
+        if env.show_aux_notice == "always" then
+            annotate_main(input, env)
+        else
+            for cand in input:iter() do yield(cand) end
+        end
         return
     end
 
-    local char_priority = context:get_option('char_priority') or false
-    local trigger_pattern = env.trigger_key_string
-    local localSplit = inputCode:match(trigger_pattern .. "([^,]+)")
-    local auxStr = nil
-    local parts = {}
-    local is_split = false
-
-    -- 解析辅助码：检查是否包含触发键来决定是否为分割模式
-    if localSplit then
-        if localSplit:find(env.trigger_key, 1, true) then
-            is_split = true
-            for part in localSplit:gmatch("[^" .. env.trigger_key .. "]+") do
-                part = part:sub(1, 2)
-                if part ~= "" then
-                    table.insert(parts, part)
-                end
-            end
-        else
-            auxStr = localSplit:sub(1, 2)
-        end
-    end
-
-    local phrase_candidates = {}
-    local first_char_candidates = {}
-    local second_char_candidates = {}
-    local other_candidates = {}
-    local sentence_candidates = {}
-    local processed_count = 0
-    local needs_match = (is_split and #parts > 0) or
-        (not is_split and auxStr ~= nil and #auxStr > 0)
-    local show_notice = env.show_aux_notice ~= "none"
-    local single_key = auxStr and #auxStr == 1
+    local key, parts = parse_aux(env, code)
+    local needs_match = key or parts
+    local single = key and #key == 1
+    local plain = key and key:match("^%w+$")
+    local first, second
+    if plain and not single then first, second = key:sub(1, 1), key:sub(2, 2) end
+    local full_cache = env.full_aux_cache
+    local chars_first = needs_match and context:get_option("char_priority")
+    local show = env.show_aux_notice ~= "none"
+    local phrase_only = env.phrase_only
+    -- 最高优先级的候选一旦命中，后面的候选就不可能插到它前面。
+    -- 词优先时为 词、首码字、次码字，字优先时为 首码字、次码字、词。
+    local phrase_rank = chars_first and 3 or 1
+    local char_offset = chars_first and 0 or 1
+    local pending = {}
+    local count = 0
 
     for cand in input:iter() do
-        if has_trigger and processed_count >= MAX_PROCESSED_AFTER_TRIGGER then
-            break
-        end
-
-        local candType = cand.type
-        local word = cand.text
-        local char_count = utf8.len(word) or #word
-        local is_phrase = char_count > 1
-        local is_single_char = not is_phrase and candType ~= 'sentence' and candType ~= 'model'
-
-        if env.phrase_only and has_trigger and is_single_char then
-            -- 词语模式：辅助码触发后，单字候选完全跳过辅助码计算与输出，提升性能
-        else
-            processed_count = processed_count + 1
-            local fullAuxCodes
-            if needs_match and candType ~= 'sentence' and candType ~= 'model' then
-                fullAuxCodes = AuxFilter.fullAux(env, word)
-            end
-
-            -- 添加辅助码注释（按词缓存，避免重复拼接）
-            if show_notice then
-                local codeComment = env.comment_cache[word]
-                if codeComment == nil then
-                    local auxCodes = AuxFilter.get_aux_code(env, word)
-                    if not auxCodes or #auxCodes == 0 then
-                        fullAuxCodes = fullAuxCodes or AuxFilter.fullAux(env, word)
-                    end
-                    codeComment = AuxFilter.get_comment(env, word, auxCodes, fullAuxCodes)
-                end
-                if codeComment then
-                    if cand:get_dynamic_type() == "Shadow" then
-                        local shadowText = cand.text
-                        local shadowComment = cand.comment
-                        local originalCand = cand:get_genuine()
-                        cand = ShadowCandidate(originalCand, originalCand.type, shadowText,
-                            originalCand.comment .. shadowComment .. '(' .. codeComment .. ')')
-                    elseif env.show_aux_notice == "trigger" then
-                        if has_trigger then
-                            cand.comment = cand.comment .. '(' .. codeComment .. ')'
-                        end
-                    else
-                        cand.comment = cand.comment .. '(' .. codeComment .. ')'
-                    end
-                end
-            end
-
-            -- 筛选逻辑
-            if candType == 'sentence' or candType == 'model' then
-                table.insert(sentence_candidates, cand)
-            else
-                if is_split then
-                    -- 分割模式：所有指定字位置必须匹配
-                    if #parts == 0 then
-                        yield(cand)   -- 无有效辅助码，直接输出
-                    else
-                        local matched = match_by_parts(char_count, parts, fullAuxCodes)
-                        if matched then
-                            if is_phrase then
-                                table.insert(phrase_candidates, cand)
-                            else
-                                table.insert(first_char_candidates, cand)
-                            end
-                        else
-                            table.insert(other_candidates, cand)
-                        end
-                    end
+        local kind = cand.type
+        local rank = 1
+        if kind == "sentence" or kind == "model" then
+            rank = 5
+        elseif needs_match or phrase_only then
+            local word = cand.text
+            -- 传统模式只关心是否为单字；一个合法 UTF-8 字符最多占 4 字节。
+            local len = not parts and #word > 4 and 2 or utf8.len(word) or #word
+            if phrase_only and len <= 1 then goto skip end
+            if needs_match then
+                local slots = full_cache[word] or AuxFilter.fullAux(env, word)
+                local matched
+                if parts then
+                    matched = match_by_parts(len, parts, slots) and 1 or 0
+                elseif single then
+                    matched = match_single_rank(slots, key, len > 1, plain)
+                elseif plain then
+                    matched = match_pair(slots, first, second)
                 else
-                    -- 传统模式
-                    if not auxStr or #auxStr == 0 then
-                        yield(cand)
-                    elseif fullAuxCodes then
-                        local rank
-                        if single_key then
-                            rank = match_single_rank(fullAuxCodes, auxStr)
-                        else
-                            rank = AuxFilter.match(fullAuxCodes, auxStr) and 1 or 0
-                        end
-                        if rank == 1 then
-                            if is_phrase then
-                                table.insert(phrase_candidates, cand)
-                            else
-                                table.insert(first_char_candidates, cand)
-                            end
-                        elseif rank == 2 then
-                            if is_phrase then
-                                table.insert(phrase_candidates, cand)
-                            else
-                                table.insert(second_char_candidates, cand)
-                            end
-                        else
-                            table.insert(other_candidates, cand)
-                        end
-                    else
-                        table.insert(other_candidates, cand)
-                    end
+                    matched = AuxFilter.match(slots, key) and 1 or 0
+                end
+                if matched == 0 then
+                    rank = 4
+                elseif len > 1 then
+                    rank = phrase_rank
+                else
+                    rank = char_offset + matched
                 end
             end
         end
-    end
 
-    -- 按模式输出
-    if is_split then
-        if char_priority then
-            for _, cand in ipairs(first_char_candidates) do yield(cand) end
-            for _, cand in ipairs(phrase_candidates) do yield(cand) end
+        if rank == 1 then
+            yield(show and annotate(env, cand) or cand)
         else
-            for _, cand in ipairs(phrase_candidates) do yield(cand) end
-            for _, cand in ipairs(first_char_candidates) do yield(cand) end
+            local bucket = pending[rank]
+            if not bucket then
+                bucket = {}
+                pending[rank] = bucket
+            end
+            bucket[#bucket + 1] = cand
         end
-        for _, cand in ipairs(other_candidates) do yield(cand) end
-        for _, cand in ipairs(sentence_candidates) do yield(cand) end
-    else
-        if char_priority then
-            for _, cand in ipairs(first_char_candidates) do yield(cand) end
-            for _, cand in ipairs(second_char_candidates) do yield(cand) end
-            for _, cand in ipairs(phrase_candidates) do yield(cand) end
-        else
-            for _, cand in ipairs(phrase_candidates) do yield(cand) end
-            for _, cand in ipairs(first_char_candidates) do yield(cand) end
-            for _, cand in ipairs(second_char_candidates) do yield(cand) end
-        end
-        for _, cand in ipairs(other_candidates) do yield(cand) end
-        for _, cand in ipairs(sentence_candidates) do yield(cand) end
+        count = count + 1
+        if count == MAX_PROCESSED_AFTER_TRIGGER then break end
+        ::skip::
     end
+    for rank = 2, 5 do emit_bucket(env, pending[rank], show) end
 end
 
 function AuxFilter.fini(env)

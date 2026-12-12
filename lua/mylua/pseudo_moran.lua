@@ -38,7 +38,7 @@
 -- 0.7.0: 定義 show_words_anyway、show_chars_anyway 和固詞模式同時開啓
 -- 時的語義。
 --
--- 0.6.1, 0.6.2: show_words_anyway 在四碼時跳過二字詞。
+-- 0.6.1, 0.6.2: show_chars_anyway 在四碼時跳過二字詞。
 --
 -- 0.6.0: 增加 show_chars_anyway 和 show_words_anyway 設置，允許將
 -- fixed 碼表的單字全碼放置在第二位，不再需要打全碼。如輸入「jwrg」就
@@ -91,37 +91,42 @@ local kWord = 2
 local short_code_cache_size = 512
 local no_short_codes = {}
 
-local function prepare_injections(env, fixed_cands, is_sentence_making)
-    local first, later = {}, nil
-    for _, cand in ipairs(fixed_cands) do
+-- 直接串流固定候選：只暫存被 inject_prioritize 延後的候選，避免
+-- 首個 smart 候選出現時再建立完整 fixed_cands 副本。
+local function emit_injections(env, translation, fixed_cands, is_sentence_making, emit)
+    local later
+    local inject_chars = env.inject_fixed_chars
+    local inject_words = env.inject_fixed_words and not is_sentence_making
+    local prioritize = env.inject_prioritize
+    local indicator = env.quick_code_indicator
+    local skip_char_comment = env.quick_code_indicator_skip_chars
+
+    local function visit(cand)
         local len = utf8.len(cand.text)
         local char = len == 1
-        if (char and env.inject_fixed_chars) or (len > 2 and env.inject_fixed_words and not is_sentence_making) then
-            if not char or not env.quick_code_indicator_skip_chars then
-                cand:get_genuine().comment = env.quick_code_indicator
+        if (char and inject_chars) or (len > 2 and inject_words) then
+            if not char or not skip_char_comment then
+                cand:get_genuine().comment = indicator
             end
-            if (char and env.inject_prioritize == kWord) or (not char and env.inject_prioritize == kChar) then
+            local defer = (char and prioritize == kWord)
+                or (not char and prioritize == kChar)
+            if defer then
                 later = later or {}
                 later[#later + 1] = cand
             else
-                first[#first + 1] = cand
+                emit(cand)
             end
         end
     end
-    if later then
-        for _, cand in ipairs(later) do
-            first[#first + 1] = cand
-        end
-    end
-    return first
-end
 
-local function collect_fixed(translation)
-    local candidates = {}
-    for cand in translation:iter() do
-        candidates[#candidates + 1] = cand
+    if translation then
+        for cand in translation:iter() do visit(cand) end
+    elseif fixed_cands then
+        for i = 1, #fixed_cands do visit(fixed_cands[i]) end
     end
-    return candidates
+    if later then
+        for i = 1, #later do emit(later[i]) end
+    end
 end
 
 function top.init(env)
@@ -179,6 +184,13 @@ function top.init(env)
     -- 候選總數上限：限制 smart 迭代器的 yield 總量，避免長句時全量遍歷。
     -- 可在 schema 中用 moran/max_candidates 配置，默認 150（約 30 頁）。
     env.max_candidates = env.engine.schema.config:get_int("moran/max_candidates") or 150
+
+    -- 只調整本翻譯器額外請求回收的頻率，不更改 Lua 全域 GC 模式。
+    -- Lua 5.4 預設每 8 次查詢手動步進一次。設為 1 可還原逐次步進。
+    local interval = env.engine.schema.config:get_int("moran/gc_step_interval")
+    env.gc_step_interval = math.max(1, interval or (_VERSION == "Lua 5.4" and 8 or 1))
+    env.gc_remaining = env.gc_step_interval
+    env.gc_pending = false
 end
 
 function top.fini(env)
@@ -217,18 +229,16 @@ local function short_codes_for(env, text)
 end
 
 -- 短碼的次選仍需要完整編碼，只有碼表首選才參與讓全。
-local function matching_first_short_code(env, input, seg, text, short_heads)
+local function matching_first_short_code(env, input_prefix, seg, text, short_heads)
     for _, code in ipairs(short_codes_for(env, text)) do
-        if input:sub(1, #code) == code then
+        if input_prefix:sub(1, #code) == code then
             local head = short_heads[code]
             if head == nil then
                 local first = moran.query_translation(env.fixed, code, seg)()
                 head = first and first.text or false
                 short_heads[code] = head
             end
-            if head == text then
-                return code
-            end
+            if head == text then return code end
         end
     end
 end
@@ -272,7 +282,16 @@ end
 
 function top.func(input, seg, env)
     collect_pending(env)
-    env.gc_pending = true
+    if env.gc_step_interval == 1 then
+        env.gc_pending = true
+    else
+        env.gc_remaining = env.gc_remaining - 1
+        if env.gc_remaining <= 0 or not collectgarbage("isrunning") then
+            -- 宿主暫停自動 GC 時維持原有的逐次步進。
+            env.gc_remaining = env.gc_step_interval
+            env.gc_pending = true
+        end
+    end
 
     local input_len = utf8.len(input)
     local context = env.engine.context
@@ -293,16 +312,14 @@ function top.func(input, seg, env)
         if output_count == 1 then
             collect_pending(env)
             if inject_pending then
-                if fixed_translation then
-                    fixed_cands = collect_fixed(fixed_translation)
-                    fixed_translation = nil
-                end
-                local injected = prepare_injections(env, fixed_cands, is_sentence_making)
-                fixed_cands = nil
-                for _, injected_cand in ipairs(injected) do
-                    yield(injected_cand)
+                -- 固定候選只在首選已被取走後按需讀取。
+                local translation, candidates = fixed_translation, fixed_cands
+                fixed_translation, fixed_cands, inject_pending = nil, nil, false
+                local function emit_injected(item)
+                    yield(item)
                     output_count = output_count + 1
                 end
+                emit_injections(env, translation, candidates, is_sentence_making, emit_injected)
             end
         end
     end
@@ -344,30 +361,35 @@ function top.func(input, seg, env)
     end
 
     -- 詞輔在正常輸出之前，以提高其優先級
-    if env.enable_word_filter and not suppress_smart and (input_len == 5 or input_len == 7) then
+    if env.enable_word_filter and not suppress_smart and output_count < env.max_candidates
+        and (input_len == 5 or input_len == 7) then
         local real_input = input:sub(1, input_len - 1)
         local user_ac = input:sub(input_len, input_len)
-        local iter = moran.query_translation(env.smart, real_input, seg, transform_aux_comment)
+        -- 先按音節邊界篩選。這一輪中，不參與詞輔的候選無需改寫注釋。
+        local iter = moran.query_translation(env.smart, real_input, seg)
+        local required = input_len == 7 and 8 or 5
         for cand in iter do
             local preedit = cand.preedit
-            local len_match = (input_len == 7 and #preedit == 8) or (input_len == 5 and #preedit == 5)
-            if len_match and cand.comment:find(user_ac) and preedit:byte(3) == 32
-                and (#preedit < 6 or preedit:byte(6) == 32) then
-                cand._end = cand._end + 1
-                cand.preedit = input
-                if env.word_filter_match_indicator then
-                    cand.comment = env.word_filter_match_indicator
-                end
-                output(cand)
-                preedit = cand.preedit
-            end
             if #preedit <= 2 then break end
+            if #preedit == required and preedit:byte(3) == 32
+                and (required == 5 or preedit:byte(6) == 32) then
+                transform_aux_comment(cand)
+                if cand.comment:find(user_ac, 1, true) then
+                    cand._end = cand._end + 1
+                    cand.preedit = input
+                    if env.word_filter_match_indicator then
+                        cand.comment = env.word_filter_match_indicator
+                    end
+                    output(cand)
+                    if output_count >= env.max_candidates then break end
+                end
+            end
         end
     end
 
     -- smart 在 fixed 之後輸出。
     -- 當需要詞輔時，保留 comment，以「提前」（用戶輸入詞輔前）提示輔助碼。
-    if not suppress_smart then
+    if not suppress_smart and output_count < env.max_candidates then
         local transform = env.enable_word_filter and env.enable_aux_hint and transform_aux_comment or nil
         local smart_iter = moran.query_translation(env.smart, input, seg, transform)
         local ijrq_enabled = env.ijrq_enable
@@ -376,18 +398,27 @@ function top.func(input, seg, env)
 
         local cand = smart_iter()
         if cand and cand.type == "sentence" then
-            output_model(env, input, seg, output)
+            if output_count < env.max_candidates then
+                output_model(env, input, seg, output)
+            end
             local sentences = {}
-            repeat
+            local sentence_limit = env.max_candidates - output_count
+            while cand and cand.type == "sentence" and #sentences < sentence_limit do
                 sentences[#sentences + 1] = cand
-                cand = smart_iter()
-            until not cand or cand.type ~= "sentence"
-            while cand and cand.type == "completion" do
-                output(cand)
+                if #sentences == sentence_limit then break end
                 cand = smart_iter()
             end
-            for _, sentence in ipairs(sentences) do
-                output(sentence)
+            -- 達到上限後不再爲了尋找不會輸出的 completion 遍歷整個迭代器。
+            if #sentences < sentence_limit then
+                while cand and cand.type == "completion" and output_count < env.max_candidates do
+                    output(cand)
+                    if output_count >= env.max_candidates then break end
+                    cand = smart_iter()
+                end
+            end
+            for i = 1, #sentences do
+                if output_count >= env.max_candidates then break end
+                output(sentences[i])
             end
         end
 
@@ -399,31 +430,50 @@ function top.func(input, seg, env)
             local short_heads = {}
             local head_count = 0
             local input_prefix = input:sub(1,4)
-            while cand and (ijrq_enabled or head_count < env.ijrq_defer) do
+            local scan_count = 0
+            while cand and output_count < env.max_candidates
+                and (ijrq_enabled or head_count < env.ijrq_defer)
+                and scan_count < env.max_candidates do
+                scan_count = scan_count + 1
                 local cand_len = ijrq_enabled and utf8.len(cand.text)
                 -- 如果輸出有詞，說明在拼詞，用戶很可能要使用高頻字，故此時停止出簡讓全。
                 if ijrq_enabled and cand_len > 1 then
                     ijrq_enabled = false
                 end
-                local short_code = cand_len == 1 and matching_first_short_code(env, input, seg, cand.text, short_heads)
+                local short_code = cand_len == 1 and matching_first_short_code(env, input_prefix, seg, cand.text, short_heads)
                 if short_code then
                     if env.ijrq_hint and not env.enable_quick_code_hint and cand.preedit:sub(1,4) == input_prefix then
                         cand.comment = short_code
                     end
-                    table.insert(deferred_set, cand)
+                    if head_count >= env.ijrq_defer then
+                        -- 前排已滿，讓全候選可直接交給下游，不必等整批掃完。
+                        output(cand)
+                    else
+                        deferred_set[#deferred_set + 1] = cand
+                    end
                 elseif head_count < env.ijrq_defer then
                     -- 前 defer 個不讓全的候選位置已確定，翻頁時再繼續查後面的字。
                     head_count = head_count + 1
                     output(cand)
+                    if head_count >= env.ijrq_defer and #deferred_set > 0 then
+                        for i = 1, #deferred_set do
+                            if output_count >= env.max_candidates then break end
+                            output(deferred_set[i])
+                        end
+                        deferred_set = {}
+                    end
                 else
-                    table.insert(immediate_set, cand)
+                    immediate_set[#immediate_set + 1] = cand
                 end
+                if output_count >= env.max_candidates then break end
                 cand = smart_iter()
             end
             for i = 1, #deferred_set do
+                if output_count >= env.max_candidates then break end
                 output(deferred_set[i])
             end
             for i = 1, #immediate_set do
+                if output_count >= env.max_candidates then break end
                 output(immediate_set[i])
             end
         end
@@ -436,19 +486,19 @@ function top.func(input, seg, env)
 
     -- 沒有首選時按碼表順序兜底，保留注入候選的原始注釋處理。
     if output_count == 0 and (fixed_translation or fixed_cands or not fixed_scanned) then
-        if fixed_translation then
-            fixed_cands = collect_fixed(fixed_translation)
-            fixed_translation = nil
-        else
-            fixed_cands = fixed_cands or moran.drain_translation(env.fixed, input, seg)
-        end
-        if inject_pending then prepare_injections(env, fixed_cands, is_sentence_making) end
-        for _, cand in ipairs(fixed_cands) do
+        -- 已掃過的候選沿用暫存，其餘按需讀取，無須為了顯示首選耗盡碼表。
+        local function fallback(cand)
             if not is_sentence_making or utf8.len(cand.text) == 1 then
                 cand.comment = indicator
                 yield(cand)
-                collect_pending(env)
             end
+        end
+        if fixed_cands then
+            for i = 1, #fixed_cands do fallback(fixed_cands[i]) end
+        elseif fixed_translation then
+            for cand in fixed_translation:iter() do fallback(cand) end
+        else
+            for cand in moran.query_translation(env.fixed, input, seg) do fallback(cand) end
         end
     end
     collect_pending(env)

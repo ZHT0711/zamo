@@ -37,26 +37,14 @@ local function confirmed_prefix(c)
     return table.concat(parts), segments[#segments]._start
 end
 
--- 事务级状态挂起模块
-local function set_pending(env, rest)
-    env._cpc_pending_rest = rest or ""
-end
-local function has_pending(env)
-    return type(env._cpc_pending_rest) == "string" and env._cpc_pending_rest ~= nil
-end
-local function take_pending(env)
-    local r = env._cpc_pending_rest
-    env._cpc_pending_rest = nil
-    return r
-end
-
 function M.init(env)
     local ctx = env.engine.context
 
     -- 监听器：在上屏动作完成后，立刻将截断后的剩余拼音恢复到输入框
     env._cpc_update_conn = ctx.update_notifier:connect(function(c)
-        if not has_pending(env) then return end
-        local rest = take_pending(env) or ""
+        local rest = env._cpc_pending_rest
+        if rest == nil then return end
+        env._cpc_pending_rest = nil  -- 写入 input 可能再次触发通知
 
         c.input = rest
         if c.clear_non_confirmed_composition then
@@ -83,35 +71,36 @@ function M.init(env)
         end
 
         local cand = c:get_selected_candidate() or c:get_candidate(0)
-        if not cand or not cand.text or #cand.text == 0 then
+        local text = cand and cand.text
+        if not text or text == "" then
             return zamo.RIME_PROCESS_RESULTS.kNoop
         end
 
         -- 直接调用底层 spans 获取物理切分坐标
         local spans = c.composition:spans()
-        local count = type(spans.count) == "function" and spans:count() or spans.count
-        if not spans or count == 0 then return zamo.RIME_PROCESS_RESULTS.kNoop end
-
-        local vertices = type(spans.vertices) == "function" and spans:vertices() or spans.vertices
+        if not spans then return zamo.RIME_PROCESS_RESULTS.kNoop end
+        -- 某些绑定把顶点列表暴露成属性。读取一次即可，避免重复构造表。
+        local count = spans.count
+        if type(count) == "function" then count = spans:count() end
+        if count == 0 then return zamo.RIME_PROCESS_RESULTS.kNoop end
+        local vertices = spans.vertices
+        if type(vertices) == "function" then vertices = spans:vertices() end
         if not vertices or #vertices < 2 then return zamo.RIME_PROCESS_RESULTS.kNoop end
 
-        -- 已确认段一并提交；切分点只保留当前未确认段的绝对坐标
         local prefix, base = confirmed_prefix(c)
-        local stops = {}
+        n = math.min(n, utf8.len(text) or 0)
+        if n == 0 then return zamo.RIME_PROCESS_RESULTS.kNoop end
+        -- 第一个有效顶点是起点。只找接下来的 n 个终点，无需复制全部顶点。
+        local found, cut_byte = -1, nil
         for _, vertex in ipairs(vertices) do
-            if vertex >= base then stops[#stops + 1] = vertex end
+            if vertex >= base then
+                found = found + 1
+                cut_byte = vertex
+                if found == n then break end
+            end
         end
-        if #stops < 2 then return zamo.RIME_PROCESS_RESULTS.kNoop end
-
-        -- 防呆保护：取 期望长度(N)、当前段音节数、候选词字符数 三者中的最小值
-        local available_syllables = #stops - 1
-        local cand_len = utf8.len(cand.text) or 0
-        n = math.min(n, available_syllables, cand_len)
-        if n <= 0 then return zamo.RIME_PROCESS_RESULTS.kNoop end
-        -- 获取需要上屏的中文候选字串
-        local head = utf8_head(cand.text, n)
-        -- 利用当前段 stops 拿到第 n 个音节的绝对字节偏移量
-        local cut_byte = stops[n + 1]
+        if found < 1 then return zamo.RIME_PROCESS_RESULTS.kNoop end
+        local head = utf8_head(text, found)
         -- 截取剩余的 raw_input
         local rest = c.input:sub(cut_byte + 1)
         -- 如果剩余输入首字符是手动输入的分隔符（比如 ' ），顺手切掉保证清爽
@@ -121,7 +110,7 @@ function M.init(env)
         -- 已确认段与当前截取内容一起提交
         env.engine:commit_text(prefix .. head)
         -- 挂起剩余拼音，触发 update_notifier 恢复
-        set_pending(env, rest)
+        env._cpc_pending_rest = rest
         c:refresh_non_confirmed_composition()
 
         return zamo.RIME_PROCESS_RESULTS.kAccepted
@@ -134,6 +123,7 @@ function M.fini(env)
         env._cpc_update_conn = nil
     end
     env._cpc_key_handler = nil
+    env._cpc_pending_rest = nil
 end
 
 function M.func(key, env)

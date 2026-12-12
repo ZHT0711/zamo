@@ -28,12 +28,20 @@ end
 -- 提取声调数字 (无声调/轻声 -> 默认归为 0)
 local function get_tone_from_pinyin(pinyin)
     if not pinyin or #pinyin == 0 then return nil end
-    for char, tone in pairs(tones_map) do
-        if string.find(pinyin, char, 1, true) then
-            return tone
+    -- 带调元音均为双字节。遇到多个调号时沿用原表遍历的优先级。
+    local tone
+    for char in pinyin:gmatch("[\194-\223][\128-\191]") do
+        local value = tones_map[char]
+        if value then
+            if tone and tone ~= value then
+                for mark, t in pairs(tones_map) do
+                    if pinyin:find(mark, 1, true) then return t end
+                end
+            end
+            tone = value
         end
     end
-    return "0"
+    return tone or "0"
 end
 
 -- 规则加载
@@ -72,103 +80,54 @@ local function get_schema_rules(env)
     return main_rules or {}, xlit_rules or {}
 end
 
-local function expand_code_variant(main_projection, xlit_projection, part)
-    local out, seen = {}, {}
-    local out_xlit, seen_xlit = {}, {}
-    local function add(s) 
-        if s and #s > 0 and not seen[s] then 
-            seen[s] = true 
-            table.insert(out, s) 
-        end 
+local function add_unique(group, seen, code)
+    if code and code ~= "" and not seen[code] then
+        seen[code] = true
+        group[#group + 1] = code
     end
-    local function add_xlit(s) 
-        if s and #s > 0 and not seen_xlit[s] then 
-            seen_xlit[s] = true 
-            table.insert(out_xlit, s) 
-        end 
-    end
-    local function extract_odd_positions(s)
-        if not s or not s:match("^%l+$") or #s % 2 ~= 0 then return nil end
-        local res = ""
-        for i = 1, #s, 2 do res = res .. s:sub(i, i) end
-        return res
-    end
-    local function get_v_variant(s)
-        if not s or not s:match("^%l+$") or #s % 2 ~= 0 then return nil end
-        local res = ""
-        local has_change = false
-        for i = 1, #s, 2 do
-            local char_odd = s:sub(i, i)
-            local char_even = s:sub(i+1, i+1)
-            if (char_odd == 'j' or char_odd == 'q' or char_odd == 'x' or char_odd == 'y') and char_even == 'v' then
-                res = res .. char_odd .. 'u'
-                has_change = true
-            else
-                res = res .. char_odd .. char_even
-            end
-        end
-        return has_change and res or nil
-    end
-
-    local _, quote_count = part:gsub("'", "")
-    if quote_count == 1 then
-        local s1, s2 = part:match("^([^']*)'([^']*)$")
-        if s1 and s2 and #s1 > 0 and #s2 > 0 then
-            add(s1:sub(1,1) .. s2:sub(1,1))
-        end
-    end
-    if part:match("^%l+$") then add(part) end
-    local raw_extracted = extract_odd_positions(part)
-    if raw_extracted then add(raw_extracted) end
-
-    if main_projection and not part:match('^%u+$') then
-        local p = main_projection:apply(part, true)
-        if p and #p > 0 then
-            add(p) 
-            local v_variant = get_v_variant(p)
-            if v_variant then add(v_variant) end
-            local proj_extracted = extract_odd_positions(p)
-            if proj_extracted then add(proj_extracted) end
-        end
-    end
-    if part:match('^%u+$') and xlit_projection then
-        local xlit_result = xlit_projection:apply(part, true)
-        if xlit_result and #xlit_result > 0 then 
-            add_xlit(xlit_result) 
-        end
-    end
-    return out, out_xlit
 end
 
-local function build_reverse_group(main_projection, xlit_projection, db_table, text)
-    local group_main, seen_main = {}, {}
-    local group_xlit, seen_xlit = {}, {}
-    
-    for _, db in ipairs(db_table) do
+local function add_pairs(group, seen, code, allow_variant)
+    if #code % 2 ~= 0 or not code:match("^%l+$") then return end
+    -- 只把对齐的 jv/qv/xv/yv 转为 ju/qu/xu/yu。
+    if allow_variant and code:find("[jqxy]v") then
+        local variant = code:gsub("..", function(pair)
+            if pair:match("^[jqxy]v$") then return pair:sub(1, 1) .. "u" end
+        end)
+        add_unique(group, seen, variant)
+    end
+    add_unique(group, seen, (code:gsub("(.).", "%1")))
+end
+
+-- 直接写入每字的去重结果，不再为每个读音各建两组中间列表和集合。
+local function build_reverse_group(env, text)
+    local main, seen = {}, {}
+    local xlit, seen_xlit = {}, {}
+    for _, db in ipairs(env.db_table) do
         local code = db:lookup(text)
-        if code and #code > 0 then
-            for part in code:gmatch('%S+') do
-                -- 接收分离的两种数据
-                local main_variants, xlit_variants = expand_code_variant(main_projection, xlit_projection, part)
-                
-                -- 装填主数据
-                for _, v in ipairs(main_variants) do 
-                    if not seen_main[v] then 
-                        seen_main[v] = true 
-                        group_main[#group_main + 1] = v 
-                    end 
+        if code and code ~= "" then
+            for part in code:gmatch("%S+") do
+                local a, b = part:match("^([^']+)'([^']+)$")
+                if a then add_unique(main, seen, a:sub(1, 1) .. b:sub(1, 1)) end
+                if part:match("^%l+$") then
+                    add_unique(main, seen, part)
+                    add_pairs(main, seen, part, false)
                 end
-                -- 装填 xlit 数据
-                for _, v in ipairs(xlit_variants) do 
-                    if not seen_xlit[v] then 
-                        seen_xlit[v] = true 
-                        group_xlit[#group_xlit + 1] = v 
-                    end 
+                if part:match("^%u+$") then
+                    if env.xlit_projection then
+                        add_unique(xlit, seen_xlit, env.xlit_projection:apply(part, true))
+                    end
+                elseif env.main_projection then
+                    local p = env.main_projection:apply(part, true)
+                    if p and p ~= "" then
+                        add_unique(main, seen, p)
+                        add_pairs(main, seen, p, true)
+                    end
                 end
             end
         end
     end
-    return group_main, group_xlit
+    return main, xlit
 end
 
 -- 分别限制字符反查、整词序列和注释缓存，避免达到阈值后整批清空。
@@ -193,80 +152,87 @@ local function cache_put(cache, key, value)
     cache.values[key] = value
 end
 
-local function get_db_sequence(env, text, length)
-    local sequence = env._word_cache.values[text]
-    if sequence ~= nil then return sequence end
-    sequence = {}
-    local i = 0
-    for _, code_point in utf8.codes(text) do
-        i = i + 1
-        local char = utf8.char(code_point)
-        local cached = env._db_cache.values[char]
-        if cached == nil then
-            local main, xlit = build_reverse_group(env.main_projection, env.xlit_projection, env.db_table, char)
-            local combined = {}
-            for _, v in ipairs(main) do combined[#combined + 1] = v end
-            for _, v in ipairs(xlit) do combined[#combined + 1] = v end
-            cached = { main = main, combined = combined }
-            cache_put(env._db_cache, char, cached)
-        end
-        local codes = length == 1 and cached.combined or cached.main
-        sequence[i] = #codes > 0 and codes or nil
+-- 数组部分供匹配使用，字符串键供声调判定使用。
+-- 单字保留全部码。多字词只用非纯数字码，DB 多字词还有三码限制。
+local function add_code(group, code, phrase, db)
+    if code == "7" or code == "8" or code == "9" or code == "0" then
+        group[code] = true
     end
-    cache_put(env._word_cache, text, sequence)
+    if not phrase or ((not db or #code <= 3) and not code:match("^%d+$")) then
+        group[#group + 1] = code
+    end
+end
+
+local function get_char_codes(env, char)
+    local cache = env._db_cache
+    local entry = cache.values[char]
+    if entry then return entry end
+
+    local main, xlit = build_reverse_group(env, char)
+    -- nil 表示缺码，空表表示存在编码但没有可参与模糊匹配的码。
+    local phrase = #main > 0 and {} or nil
+    for i = 1, #main do
+        local code = main[i]
+        add_code(phrase, code, true, true)
+        if phrase[code] then main[code] = true end
+    end
+    for i = 1, #xlit do add_code(main, xlit[i], false, true) end
+    entry = { main = phrase, combined = #main > 0 and main or nil }
+    cache_put(cache, char, entry)
+    return entry
+end
+
+local function get_db_sequence(env, text, length)
+    local cache = env._word_cache
+    local sequence = cache.values[text]
+    if sequence then return sequence end
+    sequence = {}
+    if length == 1 then
+        sequence[1] = get_char_codes(env, text).combined
+    else
+        local i = 0
+        for _, cp in utf8.codes(text) do
+            i = i + 1
+            sequence[i] = get_char_codes(env, utf8.char(cp)).main
+        end
+    end
+    cache_put(cache, text, sequence)
     return sequence
 end
 
-local function group_match(group, fuma)
+local function group_match(group, key)
     if not group then return false end
-    for i = 1, #group do 
-        if string.sub(group[i], 1, #fuma) == fuma then return true end 
+    for i = 1, #group do
+        if group[i]:sub(1, #key) == key then return true end
     end
     return false
 end
 
-local function match_fuzzy_recursive(codes_sequence, idx, input_str, input_idx, memo, is_phrase_mode)
-    if input_idx > #input_str then return true end
-    if idx > #codes_sequence then return false end
-    
-    local state_key = idx * (#input_str + 1) + input_idx
-    if memo[state_key] ~= nil then return memo[state_key] end
-
-    local codes = codes_sequence[idx]
-    local result = false
-    
-    if codes then
-        for _, code in ipairs(codes) do
-            local skip = false
-            if is_phrase_mode and #code > 3 then skip = true end
-
-            if code:match("^%d+$") then skip = true end
-            if not skip then
-                local i_curr = input_idx
-                local c_curr = 1
-                local i_limit = #input_str
-                local c_limit = #code
-                while i_curr <= i_limit and c_curr <= c_limit do
-                    if input_str:byte(i_curr) == code:byte(c_curr) then i_curr = i_curr + 1 end
-                    c_curr = c_curr + 1
+-- 每个字只选一组码。已经匹配的输入前缀越长，后续要匹配的后缀越短。
+-- 后续每一步都保持这种包含关系，因此只需记录各备选码能到达的最远位置。
+-- 同一个字的不同读音必须从同一个 pos 出发，不能拼在一起。
+local function match_phrase(sequence, key)
+    local len = #key
+    if len == 0 then return true end
+    local pos = 1
+    for i = 1, #sequence do
+        local group = sequence[i]
+        if group then
+            if #group == 0 then return false end
+            local best = pos
+            for j = 1, #group do
+                local code = group[j]
+                local next_pos = pos
+                for k = 1, #code do
+                    if code:byte(k) == key:byte(next_pos) then
+                        next_pos = next_pos + 1
+                        if next_pos > len then return true end
+                    end
                 end
-                if match_fuzzy_recursive(codes_sequence, idx + 1, input_str, i_curr, memo, is_phrase_mode) then
-                    result = true
-                    break
-                end
+                if next_pos > best then best = next_pos end
             end
+            pos = best
         end
-    else
-        if match_fuzzy_recursive(codes_sequence, idx + 1, input_str, input_idx, memo, is_phrase_mode) then result = true end
-    end
-    memo[state_key] = result
-    return result
-end
-
-local function list_contains(list, target)
-    if not list then return false end
-    for _, v in ipairs(list) do
-        if v == target then return true end
     end
     return false
 end
@@ -298,49 +264,81 @@ local function split_lookup_input(input, key, bypass_prefix)
     return code, fuma, s_start, s_end
 end
 
-local function parse_comment_codes(comment, pattern, target_len, enable_tone)
-    if not comment or comment == "" then return nil end
-    local parts = {}
-    
-    if target_len == 1 then
-        parts = { comment }
-    else
-        for seg in comment:gmatch(pattern) do table.insert(parts, seg) end
-        if #parts ~= target_len then return nil end
+local function parse_segment(part, phrase, enable_tone)
+    local group = {}
+    local split = part:find(";", 1, true)
+    if split then
+        for c in part:sub(split + 1):gmatch("[^,]+") do
+            local trimmed = c:match("^%s*(.-)%s*$")
+            if trimmed ~= "" then add_code(group, trimmed, phrase, false) end
+        end
     end
-    
+    if enable_tone then
+        local tone = get_tone_from_pinyin(split and part:sub(1, split - 1) or part)
+        if tone then add_code(group, tone, phrase, false) end
+    end
+    return group
+end
+
+local function parse_comment_codes(comment, pattern, length, enable_tone)
+    if length == 1 then return {parse_segment(comment, false, enable_tone)} end
     local result = {}
-    for i, part in ipairs(parts) do
-        local p1, p2 = part:find(";")
-        local pinyin_part
-        local codes_part
-        
-        if p1 then
-            pinyin_part = part:sub(1, p1 - 1)
-            codes_part = part:sub(p2 + 1)
-        else
-            pinyin_part = part
-            codes_part = ""
-        end
-        
-        local codes_list = {}
-        -- 1. 提取辅码
-        if #codes_part > 0 then
-            for c in codes_part:gmatch("[^,]+") do 
-                local trimmed = c:gsub("^%s+", ""):gsub("%s+$", "")
-                if #trimmed > 0 then table.insert(codes_list, trimmed) end
-            end
-        end
-        -- 2. 提取声调 (如果开启)
-        if enable_tone then
-            local tone = get_tone_from_pinyin(pinyin_part)
-            if tone then
-                table.insert(codes_list, tone)
-            end
-        end
-        result[i] = codes_list
+    for part in comment:gmatch(pattern) do
+        if #result == length then return false end
+        result[#result + 1] = parse_segment(part, true, enable_tone)
     end
-    return result
+    return #result == length and result or false
+end
+
+local function get_comment_codes(env, cand, length)
+    local genuine = cand:get_genuine()
+    local comment = genuine and genuine.comment
+    if not comment or comment == "" then return false end
+    -- 拆分只依赖注释与字数。同音同码的候选可复用同一份结果。
+    local key = length .. ":" .. comment
+    local cache = env._comment_cache
+    local codes = cache.values[key]
+    if codes == nil then
+        codes = parse_comment_codes(comment, env.comment_split_ptrn, length, env.enable_tone)
+        cache_put(cache, key, codes)
+    end
+    return codes
+end
+
+-- 只在轮到 aux 或 DB 需要借声调时读取注释。false 也缓存，避免再次读取。
+local function match_source(env, cand, text, length, key, tones)
+    local aux, db
+    local sources = env.data_sources
+    for i = 1, #sources do
+        local source = sources[i]
+        local seq
+        if source == "aux" then
+            if aux == nil then aux = get_comment_codes(env, cand, length) end
+            seq = aux
+        elseif source == "db" and env.has_db then
+            db = db or get_db_sequence(env, text, length)
+            seq = db
+        end
+        if seq then
+            if tones then
+                for k = 1, #tones do
+                    if k > #seq then break end
+                    local tone = tones[k]
+                    if not (seq[k] and seq[k][tone]) then
+                        if source ~= "db" then goto next_source end
+                        if aux == nil then aux = get_comment_codes(env, cand, length) end
+                        if not (aux and aux[k] and aux[k][tone]) then goto next_source end
+                    end
+                end
+            end
+            if length == 1 then
+                if group_match(seq[1], key) then return i end
+            elseif match_phrase(seq, key) then
+                return i
+            end
+        end
+        ::next_source::
+    end
 end
 
 local f = {}
@@ -372,7 +370,7 @@ function f.init(env)
         env.has_db = true
     end
 
-    -- 核心逻辑：只要配置了 aux 源，或者开启了 enable_tone (需要借声调)，就必须解析注释
+    -- 仅在可能读取注释的配置下准备分隔规则，具体解析留到匹配时。
     env.has_comment = config_has_aux_source or env.enable_tone
 
     env.db_table = nil
@@ -451,140 +449,64 @@ function f.func(input, env)
         return
     end
 
-    local tone_filter_seq = {}
-    local clean_fuma = ""
-    for i = 1, #fuma do
-        local char = fuma:sub(i, i)
-        if char == "7" or char == "8" or char == "9" or char == "0" then
-            table.insert(tone_filter_seq, char)
-        else
-            clean_fuma = clean_fuma .. char
+    local clean_fuma = fuma
+    local tones
+    if fuma:find("[7890]") then
+        clean_fuma = fuma:gsub("[7890]", "")
+        if env.enable_tone then
+            tones = {}
+            for t in fuma:gmatch("[7890]") do tones[#tones + 1] = t end
         end
     end
-    local apply_tone_filter = env.enable_tone and (#tone_filter_seq > 0)
 
-    local if_single_char_first = context:get_option('char_priority')
+    local chars_first = context:get_option("char_priority")
+    local sources = #env.data_sources
     local buckets = {}
-    for i = 1, #env.data_sources do buckets[i] = {} end
-    local long_word_cands = {}
+    for i = 1, sources do buckets[i] = {} end
+    local words = {}
     local max_len = 0
-    local has_any_match = false 
-
-    local comment_cache = env._comment_cache.values
+    local has_any_match = false
 
     for cand in input:iter() do
-        if cand.type == 'sentence' then goto skip end
+        if cand.type == "sentence" then goto skip end
         local cand_text = cand.text
-        local cand_len = get_utf8_len(cand_text)
-        if not cand_len or cand_len == 0 then goto skip end
-        local b = string.byte(cand_text, 1)
-        if b and b < 128 then goto skip end
-
-        local raw_data = {}
-        
-        -- 数据加载 A: Aux Data (From Comment)
-        if env.has_comment then
-            local genuine = cand:get_genuine()
-            local comment_text = genuine and genuine.comment or ""
-            if comment_text ~= "" then
-                local cache_key = #cand_text .. ":" .. cand_text .. comment_text
-                if comment_cache[cache_key] == nil then
-                    cache_put(env._comment_cache, cache_key,
-                        parse_comment_codes(comment_text, env.comment_split_ptrn, cand_len, env.enable_tone) or false)
-                end
-                if comment_cache[cache_key] then
-                    raw_data.aux = comment_cache[cache_key]
-                    -- 同时赋给 _comment_internal，用于 data_source: [db] 借用声调
-                    raw_data._comment_internal = comment_cache[cache_key]
-                end
-            end
-        end
-
-        local matched_idx = nil
-
-        for i, source_type in ipairs(env.data_sources) do
-            local codes_seq = raw_data[source_type]
-            -- 按数据源优先级按需反查；前面的 aux 已命中时无需查询 DB。
-            if source_type == 'db' and env.has_db and not codes_seq then
-                codes_seq = get_db_sequence(env, cand_text, cand_len)
-                raw_data.db = codes_seq
-            end
-            if codes_seq then
-                local tone_match_pass = true
-                if apply_tone_filter then
-                    for k, tone_input in ipairs(tone_filter_seq) do
-                        if k > #codes_seq then break end
-                        local has_tone = list_contains(codes_seq[k], tone_input)
-                        if not has_tone and source_type == 'db' then
-                            local comment_codes = raw_data._comment_internal
-                            has_tone = comment_codes and list_contains(comment_codes[k], tone_input) or false
-                        end
-                        if not has_tone then
-                            tone_match_pass = false
-                            break
-                        end
-                    end
-                end
-
-                if tone_match_pass then
-                    local is_match = false
-                    if source_type == 'aux' then
-                        if cand_len == 1 then
-                            if group_match(codes_seq[1], clean_fuma) then is_match = true end
-                        else
-                            local memo = {}
-                            if match_fuzzy_recursive(codes_seq, 1, clean_fuma, 1, memo, false) then is_match = true end
-                        end
-                    elseif source_type == 'db' then
-                        if cand_len == 1 then
-                             if group_match(codes_seq[1], clean_fuma) then is_match = true end
-                        else
-                             local memo = {}
-                             if match_fuzzy_recursive(codes_seq, 1, clean_fuma, 1, memo, true) then is_match = true end
-                        end
-                    end
-                    
-                    if is_match then
-                        matched_idx = i
-                        break 
-                    end
-                end
-            end
-        end
-
-        if matched_idx then
+        local first = cand_text:byte(1)
+        if not first or first < 128 then goto skip end
+        local len = get_utf8_len(cand_text)
+        if not len or len == 0 then goto skip end
+        local idx = match_source(env, cand, cand_text, len, clean_fuma, tones)
+        if idx then
             has_any_match = true
-            if if_single_char_first and cand_len > 1 then
-                table.insert(long_word_cands, cand)
+            if chars_first and len > 1 then
+                -- 原单字优先模式下，词组维持上游顺序，跨来源不重排。
+                words[#words + 1] = cand
+            elseif chars_first and idx == 1 then
+                yield(cand)
             else
-                if not buckets[matched_idx][cand_len] then buckets[matched_idx][cand_len] = {} end
-                table.insert(buckets[matched_idx][cand_len], cand)
-                if cand_len > max_len then max_len = cand_len end
+                local group = buckets[idx][len]
+                if not group then
+                    group = {}
+                    buckets[idx][len] = group
+                end
+                group[#group + 1] = cand
+                if len > max_len then max_len = len end
             end
         end
         ::skip::
     end
 
-    if if_single_char_first then
-        for i = 1, #env.data_sources do
-            if buckets[i][1] then for _, c in ipairs(buckets[i][1]) do yield(c) end end
-        end
-        for l = max_len, 2, -1 do
-            for i = 1, #env.data_sources do
-                if buckets[i][l] then for _, c in ipairs(buckets[i][l]) do yield(c) end end
-            end
-        end
-    else
-        for l = max_len, 1, -1 do
-            for i = 1, #env.data_sources do
-                if buckets[i][l] then for _, c in ipairs(buckets[i][l]) do yield(c) end end
+    -- 词优先必须看完整个输入，才能保证晚到的长词排在前面。
+    for len = max_len, 1, -1 do
+        for i = 1, sources do
+            local bucket = buckets[i][len]
+            if bucket then
+                for j = 1, #bucket do yield(bucket[j]) end
             end
         end
     end
-    
-    for _, c in ipairs(long_word_cands) do yield(c) end
+    for i = 1, #words do yield(words[i]) end
 
-    if not has_any_match and apply_tone_filter and #clean_fuma > 0 and env.has_db and env.db_table then
+    if not has_any_match and tones and #clean_fuma > 0 and env.has_db and env.db_table then
         for _, db_obj in ipairs(env.db_table) do
             local res_str = db_obj:lookup(clean_fuma)
             if res_str and #res_str > 0 then
