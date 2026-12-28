@@ -34,10 +34,60 @@ local SYMBOL_DEFAULT = {
     z="。", x="？", c="！", v="——", b="%", n="《", m="》"
 }
 
--- [LimitRepeated] 重复限制配置
+-- [LimitRepeated] 重复限制配置（默认值）
 local MAX_REPEAT = 8
 local MAX_SEGMENTS = 40
 local INITIALS = "[bpmfdtnlgkhjqxrzcsywiu]"
+
+-- [SelectCharacter] 常见单字符按键名到 Rime key:repr() 的规范化映射
+local SYMBOL_TO_REPR = {
+    ["["] = "bracketleft",
+    ["]"] = "bracketright",
+    ["-"] = "minus",
+    ["="] = "equal",
+    [","] = "comma",
+    ["."] = "period",
+    ["/"] = "slash",
+    ["\\"] = "backslash",
+    [";"] = "semicolon",
+    ["'"] = "apostrophe",
+    ["`"] = "grave",
+}
+
+local function normalize_key_repr(k)
+    if not k or k == "" then return nil end
+    return SYMBOL_TO_REPR[k] or k
+end
+
+local function get_bool_or_default(config, key, default)
+    if not config then return default end
+    local v = config:get_bool(key)
+    if v == nil then return default end
+    return v
+end
+
+local function parse_limit_repeated(limit_str)
+    if type(limit_str) ~= "string" or limit_str == "" then
+        return MAX_REPEAT, MAX_SEGMENTS
+    end
+    local r, s = limit_str:match("^%s*(%d+)%s*,%s*(%d+)%s*$")
+    local r_num, s_num = tonumber(r), tonumber(s)
+    if r_num and r_num > 0 and s_num and s_num > 0 then
+        return r_num, s_num
+    end
+    return MAX_REPEAT, MAX_SEGMENTS
+end
+
+local function parse_select_character(sc)
+    if type(sc) ~= "string" then return nil, nil end
+    local trimmed = sc:match("^%s*(.-)%s*$")
+    if trimmed == "" then return nil, nil end
+    local first, last = trimmed:match("^([^,%s]+)%s*,%s*([^,%s]+)$")
+    if not first and #trimmed == 2 then
+        first, last = trimmed:sub(1, 1), trimmed:sub(2, 2)
+    end
+    return normalize_key_repr(first), normalize_key_repr(last)
+end
 
 -- [SuperSegmentation] 分词模式配置
 local SEG_PATTERNS = {
@@ -178,13 +228,19 @@ function M.init(env)
 
     -- [1] 配置加载 (按功能模块分类)
 
+    -- [Feature Flags & Limits]
+    env.enable_backspace_limit = get_bool_or_default(config, "super_processor/enable_backspace_limit", true)
+    env.enable_seg_loop = get_bool_or_default(config, "super_processor/enable_seg_loop", true)
+    env.enable_tone_fallback = get_bool_or_default(config, "super_processor/enable_tone_fallback", true)
+    env.max_repeat, env.max_segments = parse_limit_repeated(config and config:get_string("super_processor/limit_repeated"))
+
     -- [BackspaceLimit]
     env.bs_prev_len = -1
     env.bs_sequence = false
 
     -- [KpNumber] 小键盘
-    env.kp_page_size = config:get_int("menu/page_size") or 6
-    local m = config:get_string("kp_number_mode") or "auto"
+    env.kp_page_size = (config and config:get_int("menu/page_size")) or 6
+    local m = (config and (config:get_string("super_processor/kp_number_mode") or config:get_string("kp_number_mode"))) or "auto"
     env.kp_mode = (m == "auto" or m == "compose") and m or "auto"
     env.kp_func_patterns = zamo.load_regex_patterns(config, "recognizer/patterns")
 
@@ -193,7 +249,7 @@ function M.init(env)
 
     -- [ToneFallback] 声调容错
     env.tone_state = "idle"
-    env.lookup_key = config:get_string('zamo_lookup/key') or '`'
+    env.lookup_key = (config and config:get_string('zamo_lookup/key')) or '`'
 
     -- [QuickSymbol] 符号快打
     env.qs_trigger = "^([a-z])/$"
@@ -215,9 +271,14 @@ function M.init(env)
     end
     env.qs_last_commit = "欢迎使用万象拼音！"
 
-    -- [SelectCharacter] 以词定字
-    env.sc_first_key = config:get_string('key_binder/select_first_character')
-    env.sc_last_key = config:get_string('key_binder/select_last_character')
+    -- [SelectCharacter] 以词定字（优先读取 super_processor/select_character，回退到 key_binder/select_*_character）
+    local sc_opt = config and config:get_string("super_processor/select_character")
+    if sc_opt ~= nil then
+        env.sc_first_key, env.sc_last_key = parse_select_character(sc_opt)
+    else
+        env.sc_first_key = normalize_key_repr(config and config:get_string('key_binder/select_first_character'))
+        env.sc_last_key = normalize_key_repr(config and config:get_string('key_binder/select_last_character'))
+    end
 
     -- [SuperSegmentation] 超强分词
     local delim = config:get_string("speller/delimiter") or " '"
@@ -239,7 +300,7 @@ function M.init(env)
         env.tone_state = "idle" 
         
         local input = ctx.input or ""
-        if t_state == "compress" and input ~= "" then
+        if env.enable_tone_fallback and t_state == "compress" and input ~= "" then
             local caret = (ctx.caret_pos ~= nil) and ctx.caret_pos or #input
             if caret < 0 then caret = 0 end
             if caret > #input then caret = #input end
@@ -254,15 +315,17 @@ function M.init(env)
         end
 
         -- B. [SuperSegmentation] 缓存数据
-        local seg = ctx.composition:back()
-        local cand = seg and seg:get_selected_candidate() or nil
-        local pre = cand and cand.preedit or nil
-        if pre ~= env.seg_preedit_cache_key then
-            env.seg_preedit_cache_key = pre
-            env.seg_last_preedit_lens = lens_from_string(pre, env.seg_manual_delim, env.seg_auto_delim)
+        if env.enable_seg_loop then
+            local seg = ctx.composition:back()
+            local cand = seg and seg:get_selected_candidate() or nil
+            local pre = cand and cand.preedit or nil
+            if pre ~= env.seg_preedit_cache_key then
+                env.seg_preedit_cache_key = pre
+                env.seg_last_preedit_lens = lens_from_string(pre, env.seg_manual_delim, env.seg_auto_delim)
+            end
+            env.seg_last_input_caret = input
+            env.seg_last_caret_pos = ctx.caret_pos
         end
-        env.seg_last_input_caret = input
-        env.seg_last_caret_pos = ctx.caret_pos
 
         -- C. [LetterSelector] 缓存激活状态
         env.ls_active = false
@@ -464,12 +527,12 @@ local function handle_limit_repeat(key, env, ctx)
     local nxt = input .. ch
     local last, rep_n = tail_rep(nxt)
     
-    if last:match(INITIALS) and rep_n > MAX_REPEAT then
+    if last:match(INITIALS) and rep_n > (env.max_repeat or MAX_REPEAT) then
         prompt(ctx, " 〔已超最大重复声母〕")
         return true
     end
     
-    if segs >= MAX_SEGMENTS then
+    if segs >= (env.max_segments or MAX_SEGMENTS) then
         prompt(ctx, " 〔已超最大输入长度〕")
         return true
     end
@@ -569,29 +632,33 @@ local function handle_number_logic(key, env, ctx)
         if key:ctrl() or key:alt() or key:super() then return false end
         
         -- ToneFallback: 标记回退意图
-        local is_func_mode = false
-        if zamo.is_function_mode_active then
-            is_func_mode = zamo.is_function_mode_active(ctx)
-        end
-        local is_first_cand_has_eng = false
-        local cand = ctx:get_selected_candidate()
-        if cand then
-            if cand.text:match("[a-zA-Z]") then
-                is_first_cand_has_eng = true
+        if env.enable_tone_fallback then
+            local is_func_mode = false
+            if zamo.is_function_mode_active then
+                is_func_mode = zamo.is_function_mode_active(ctx)
             end
-        end
+            local is_first_cand_has_eng = false
+            local cand = ctx:get_selected_candidate()
+            if cand then
+                if cand.text:match("[a-zA-Z]") then
+                    is_first_cand_has_eng = true
+                end
+            end
 
-        -- 如果是反查模式 OR 功能模式，状态设为 idle (不回退)
-        if input:find(env.lookup_key, 1, true) or is_func_mode or is_first_cand_has_eng then
-            env.tone_state = "idle"
-            -- 这里不 return，因为数字键可能还有“正则拦截”或“候选选词”的任务
+            -- 如果是反查模式 OR 功能模式，状态设为 idle (不回退)
+            if input:find(env.lookup_key, 1, true) or is_func_mode or is_first_cand_has_eng then
+                env.tone_state = "idle"
+                -- 这里不 return，因为数字键可能还有“正则拦截”或“候选选词”的任务
+            else
+                env.tone_state = "compress"
+                local caret = (ctx.caret_pos ~= nil) and ctx.caret_pos or #input
+                if caret > #input then caret = #input end
+                local left = (caret > 0) and input:sub(1, caret) or ""
+                local _, changed = compress_runs_keep_last(left)
+                if changed then return true end
+            end
         else
-            env.tone_state = "compress"
-            local caret = (ctx.caret_pos ~= nil) and ctx.caret_pos or #input
-            if caret > #input then caret = #input end
-            local left = (caret > 0) and input:sub(1, caret) or ""
-            local _, changed = compress_runs_keep_last(left)
-            if changed then return true end
+            env.tone_state = "idle"
         end
 
         -- 正则拦截
@@ -633,7 +700,9 @@ function M.func(key, env)
     
     -- 1. 优先处理按键释放
     if key:release() then 
-        handle_backspace(key, env, ctx)
+        if env.enable_backspace_limit then
+            handle_backspace(key, env, ctx)
+        end
         return K_NOOP 
     end
 
@@ -654,7 +723,7 @@ function M.func(key, env)
     end
 
     -- 3. Backspace 退格防止删除已上屏内容
-    if kc == 0xFF08 then
+    if env.enable_backspace_limit and kc == 0xFF08 then
         if handle_backspace(key, env, ctx) then return K_ACCEPT end
     end
 
@@ -666,7 +735,7 @@ function M.func(key, env)
     end
 
     -- 5. 分词符 ' [SuperSegmentation] 处理分词符 '
-    if kc == 0x27 then
+    if env.enable_seg_loop and kc == 0x27 then
         if handle_segmentation(key, env, ctx) then return K_ACCEPT end
     end
 

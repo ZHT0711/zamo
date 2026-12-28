@@ -10,8 +10,7 @@ on:
     - cron: "30 19 * * *"
   workflow_dispatch:
 
-permissions:
-  contents: write
+permissions: {}
 
 concurrency:
   group: update-dicts
@@ -21,24 +20,63 @@ jobs:
   sync:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: write
+      pull-requests: write
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 1
 
       - name: Download nightly dicts
         env:
           DICT_URL: https://github.com/amzxyz/rime-wanxiang/releases/download/dict-nightly/pro-moqi-fuzhu-dicts.zip
+          RELEASE_API_URL: https://api.github.com/repos/amzxyz/rime-wanxiang/releases/tags/dict-nightly
+          ASSET_NAME: pro-moqi-fuzhu-dicts.zip
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          release_json="$RUNNER_TEMP/release.json"
+          curl -fsSL --retry 3 --retry-delay 5 --connect-timeout 30 \
+            -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -o "$release_json" "$RELEASE_API_URL" || true
+
           curl -fL --retry 3 --retry-delay 5 --connect-timeout 30 \
             -o "$RUNNER_TEMP/dicts.zip" "$DICT_URL"
+
+          if [[ -s "$release_json" ]]; then
+            expected_sha256="$(python3 - "$release_json" "$ASSET_NAME" <<'PY'
+          import json, sys
+          try:
+              with open(sys.argv[1], encoding="utf-8") as f:
+                  data = json.load(f)
+          except Exception:
+              sys.exit(0)
+          for asset in data.get("assets", []):
+              if asset.get("name") == sys.argv[2]:
+                  digest = asset.get("digest") or ""
+                  if digest.startswith("sha256:"):
+                      print(digest.split(":", 1)[1])
+                  break
+          PY
+          )"
+            if [[ -n "$expected_sha256" ]]; then
+              echo "${expected_sha256}  $RUNNER_TEMP/dicts.zip" | sha256sum -c -
+            else
+              echo "Release asset digest not available; skipping SHA-256 verification."
+            fi
+          fi
 
       - name: Sync into dicts/
         run: bash .github/scripts/sync-dicts.sh
 
-      - name: Commit and push
+      - name: Open or update sync pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SYNC_BRANCH: chore/sync-dicts
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
@@ -48,5 +86,19 @@ jobs:
             echo "词库无变化，跳过提交"
             exit 0
           fi
-          git commit -m "chore(dicts): 同步 wanxiang 夜间词库 $(date -u +%F)"
-          git push
+
+          sync_date="$(date -u +%F)"
+          title="chore(dicts): 同步 wanxiang 夜间词库 ${sync_date}"
+          body="自动同步上游 \`amzxyz/rime-wanxiang\` (\`dict-nightly\`) 夜间词库更新（${sync_date}）。"
+
+          git checkout -B "$SYNC_BRANCH"
+          git commit -m "$title"
+          git push --force origin "HEAD:refs/heads/$SYNC_BRANCH"
+
+          pr_number="$(gh pr list --base main --head "$SYNC_BRANCH" --state open --json number --jq '.[0].number // empty')"
+          if [[ -n "$pr_number" ]]; then
+            gh pr edit "$pr_number" --title "$title" --body "$body"
+            echo "Updated existing PR #${pr_number}"
+          else
+            gh pr create --base main --head "$SYNC_BRANCH" --title "$title" --body "$body"
+          fi

@@ -249,8 +249,8 @@ local function format_and_autocap(cand, env, datetime)
     local comment_changed = false
 
     if symbol and symbol ~= "" and current_comment ~= "~" then
-        local escaped_symbol = symbol:gsub("[%-%^%$%(%)%%%.%[%]%*%+%?]", "%%%1")
-        if not current_comment:match(escaped_symbol .. "$") then
+        local sym_len = #symbol
+        if #current_comment < sym_len or sub(current_comment, -sym_len) ~= symbol then
             current_comment = current_comment .. symbol
             comment_changed = true
         end
@@ -583,51 +583,24 @@ function M.func(input, env)
         return
     end
 
-    -- PHASE 2: 直通车
+    -- PHASE 2: 直通车（流式输出，按需填充包裹快照缓存）
     local suppress_set = {}
     local wrap_limit = env.page_size * 2
-    local eager_buffer = {}
-    local iterator, iterator_state, iterator_control = input:iter()
+    local cache = env.page_cache
+    local should_cache = not code_has_symbol
 
-    local function next_candidate()
-        local cand = iterator(iterator_state, iterator_control)
-        iterator_control = cand
-        return cand
-    end
-
-    -- 先从同一个上游迭代器预取两页，确保包裹快照在首个候选 yield 前完整建立。
-    while #eager_buffer < wrap_limit do
-        local cand = next_candidate()
-        if not cand then break end
-
+    for cand in input:iter() do
         local text = cand.text
 
         if not suppress_set[text] then
             suppress_set[text] = true
 
             local formatted_cand = format_and_autocap(cand, env, datetime)
-            if not code_has_symbol then
-                env.page_cache[#env.page_cache + 1] = clone_candidate(formatted_cand)
+            if should_cache and #cache < wrap_limit then
+                cache[#cache + 1] = clone_candidate(formatted_cand)
             end
 
-            eager_buffer[#eager_buffer + 1] = formatted_cand
-        end
-    end
-
-    for _, cand in ipairs(eager_buffer) do
-        yield(cand)
-    end
-
-    -- 继续消费同一个上游迭代器，避免重新从头拉取并依赖 suppress_set 跳过前两页。
-    while true do
-        local cand = next_candidate()
-        if not cand then break end
-
-        local text = cand.text
-
-        if not suppress_set[text] then
-            suppress_set[text] = true
-            yield(format_and_autocap(cand, env, datetime))
+            yield(formatted_cand)
         end
     end
 end

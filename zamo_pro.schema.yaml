@@ -154,8 +154,6 @@ recognizer:
 
 key_binder:
   import_preset: default # 从 default.yaml 继承通用的
-  select_first_character: "bracketleft" # 左中括号 [
-  select_last_character: "bracketright" # 右中括号 ]
   sequence:
     # 候选手动排序
     up: "Control+j" # 上移
@@ -180,8 +178,6 @@ key_binder:
     - { when: composing, accept: "Control+P", toggle: prediction }
     - { when: composing, accept: "Control+C", toggle: pinyinhint }
     - { when: composing, accept: "Control+u", toggle: unicode_comment }
-    - { when: has_menu, accept: "Tab", send: "Control+Right" }
-    - { when: composing, accept: "Tab", send: "Control+Right" }
     - { match: "[a-z]{1,4}", accept: ":", send_sequence: "/1" }
     - { when: has_menu, accept: minus, send: Page_Up }
     - { when: has_menu, accept: equal, send: Page_Down }
@@ -214,13 +210,10 @@ navigator:
     Shift+Left: left_by_syllable
     Shift+Right: right_by_syllable
 
-kp_number_mode: auto
-
 super_processor:
   enable_backspace_limit: true # 开启/关闭退格限制
   enable_seg_loop: true # 开启/关闭分词符（'）循环
   enable_tone_fallback: true # 启用声调回退
-  enable_predict_space: false # 空格打断联想
   kp_number_mode: auto # 小键盘模式 (auto / compose / select)
   limit_repeated: "8,40" #格式："最大重复声母数,最大候选字数"
   select_character: "[,]" # 开启以词定字，自动拆解第一位上屏首字，第二位上屏尾字
