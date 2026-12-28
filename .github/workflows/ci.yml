@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Install Lua and PyYAML
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y lua5.4 python3-yaml
+
+      - name: Check Lua syntax
+        run: |
+          set -euo pipefail
+          count=0
+          while IFS= read -r -d '' file; do
+            luac -p "$file"
+            count=$((count + 1))
+          done < <(find lua -name '*.lua' -print0)
+          echo "Checked ${count} Lua files with luac -p."
+
+      - name: Validate YAML files and dictionary headers
+        run: python3 .github/scripts/validate-yaml.py
