@@ -359,6 +359,7 @@ zamo_lookup:
   lookup: [ zamo_reverse ]
   enable_tone: true # 支持按声调筛选
   data_source: [ 'aux', 'db' ] # 顺序决定优先级，aux 取词典注释，db 查反查词库
+  max_scan: 120 # 反查最多扫描候选数，0 关闭
 
 aux_code:
   storage: "db" # db 使用数据库，text 读取文本
