@@ -14,6 +14,7 @@
 -- 0.1.0: 合併原 moran_aux_hint 和 moran_quick_code_hint
 --
 local moran = require("moran")
+local ring_cache = require("lib/ring_cache")
 local Module = {}
 
 -- Tips reverse cache (text -> array of codes)
@@ -83,9 +84,7 @@ function Module.init(env)
         local dict = env.engine.schema.config:get_string("fixed/dictionary")
         env.quick_code_hint_reverse = ReverseLookup(dict)
         env.quick_code_hint_skip_chars = env.engine.schema.config:get_bool("moran/quick_code_hint_skip_chars") or false
-        env.shortest_codes = {}
-        env.shortest_queue = {}
-        env.shortest_head = 1
+        env.shortest_codes = ring_cache.new(1024)
     else
         env.quick_code_hint_reverse = nil
     end
@@ -112,7 +111,6 @@ function Module.fini(env)
     env.enable_quick_code_hint = nil
     env.quick_code_hint_reverse = nil
     env.shortest_codes = nil
-    env.shortest_queue = nil
     env.enable_tips_code_hint = nil
     tips_reverse_cache = {}
     tips_reverse_loaded = false
@@ -165,7 +163,7 @@ end
 -- 只快取靜態碼表中最短的合資格編碼；同長時保留詞典順序。
 -- 是否顯示仍取決於當前候選的 preedit。
 local function shortest_quickcode(env, text)
-    local cached = env.shortest_codes[text]
+    local cached = env.shortest_codes.values[text]
     if cached ~= nil then return cached end
 
     local len = utf8.len(text)
@@ -182,16 +180,7 @@ local function shortest_quickcode(env, text)
             end
         end
     end
-    local queue = env.shortest_queue
-    if #queue < 1024 then
-        queue[#queue + 1] = text
-    else
-        local head = env.shortest_head
-        env.shortest_codes[queue[head]] = nil
-        queue[head] = text
-        env.shortest_head = head % 1024 + 1
-    end
-    env.shortest_codes[text] = shortest_code
+    ring_cache.put(env.shortest_codes, text, shortest_code)
     return shortest_code
 end
 

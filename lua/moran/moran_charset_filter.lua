@@ -1,10 +1,9 @@
 local moran = require("moran")
+local ring_cache = require("lib/ring_cache")
 -- 2026-10-17: 非汉字先放行，字符缓存逐项 FIFO 淘汰。
 local Top = {}
 
-local MEMO = {}
-local MEMO_QUEUE = {}
-local MEMO_HEAD = 1
+local MEMO = ring_cache.new(3000)
 
 local kNoExclude = 0
 local kCharTrad = 1 -- t | f
@@ -14,8 +13,8 @@ local kCharExtended = 4
 
 function Top.init(env)
    env.charset = ReverseLookup("moran_charset")
-   env.memo = MEMO
-   env.memo_cap = 3000
+   env.memo = MEMO.values
+   env.memo_cap = MEMO.limit
 
    local charset = env.engine.schema.config:get_string("moran/charset") or "both"
    if charset == "simp" then
@@ -88,14 +87,7 @@ function Top.CodepointInCharset(env, codepoint)
    elseif res == 'j' then
       res = kCharSimp
    end
-   if #MEMO_QUEUE < env.memo_cap then
-      MEMO_QUEUE[#MEMO_QUEUE + 1] = codepoint
-   else
-      env.memo[MEMO_QUEUE[MEMO_HEAD]] = nil
-      MEMO_QUEUE[MEMO_HEAD] = codepoint
-      MEMO_HEAD = MEMO_HEAD % env.memo_cap + 1
-   end
-   env.memo[codepoint] = res
+   ring_cache.put(MEMO, codepoint, res)
    return res
 end
 

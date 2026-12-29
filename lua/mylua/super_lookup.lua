@@ -6,6 +6,8 @@
   --data_source: [ aux, db ] # 优先级：写在前面优先。即使只写db，只要开启enable_tone也能从注释获取声调。
   --enable_tone: true  #启用声调反查
 
+local ring_cache = require("lib/ring_cache")
+
 -- 工具函数：转义正则特殊字符
 local function alt_lua_punc(s)
     return s and s:gsub('([%.%+%-%*%?%[%]%^%$%(%)%%])', '%%%1') or ''
@@ -130,28 +132,6 @@ local function build_reverse_group(env, text)
     return main, xlit
 end
 
--- 分别限制字符反查、整词序列和注释缓存，避免达到阈值后整批清空。
-local function new_cache(limit)
-    return { values = {}, queue = {}, head = 1, limit = limit }
-end
-
-local function cache_put(cache, key, value)
-    if cache.values[key] ~= nil then
-        cache.values[key] = value
-        return
-    end
-    local queue = cache.queue
-    if #queue < cache.limit then
-        queue[#queue + 1] = key
-    else
-        local head = cache.head
-        cache.values[queue[head]] = nil
-        queue[head] = key
-        cache.head = head % cache.limit + 1
-    end
-    cache.values[key] = value
-end
-
 -- 数组部分供匹配使用，字符串键供声调判定使用。
 -- 单字保留全部码。多字词只用非纯数字码，DB 多字词还有三码限制。
 local function add_code(group, code, phrase, db)
@@ -178,7 +158,7 @@ local function get_char_codes(env, char)
     end
     for i = 1, #xlit do add_code(main, xlit[i], false, true) end
     entry = { main = phrase, combined = #main > 0 and main or nil }
-    cache_put(cache, char, entry)
+    ring_cache.put(cache, char, entry)
     return entry
 end
 
@@ -196,7 +176,7 @@ local function get_db_sequence(env, text, length)
             sequence[i] = get_char_codes(env, utf8.char(cp)).main
         end
     end
-    cache_put(cache, text, sequence)
+    ring_cache.put(cache, text, sequence)
     return sequence
 end
 
@@ -300,7 +280,7 @@ local function get_comment_codes(env, cand, length)
     local codes = cache.values[key]
     if codes == nil then
         codes = parse_comment_codes(comment, env.comment_split_ptrn, length, env.enable_tone)
-        cache_put(cache, key, codes)
+        ring_cache.put(cache, key, codes)
     end
     return codes
 end
@@ -429,9 +409,9 @@ function f.init(env)
         end
     end)
 
-    env._db_cache = new_cache(2048)
-    env._word_cache = new_cache(1024)
-    env._comment_cache = new_cache(2048)
+    env._db_cache = ring_cache.new(2048)
+    env._word_cache = ring_cache.new(1024)
+    env._comment_cache = ring_cache.new(2048)
 end
 
 function f.func(input, env)

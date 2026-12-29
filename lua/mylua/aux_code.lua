@@ -20,6 +20,7 @@
 --     phrase_only: true        # 辅助码触发后是否只输出词语，过滤掉单字候选（默认false，不影响主输入模式）
 
 local AuxFilter = {}
+local ring_cache = require("lib/ring_cache")
 local userdb = require("lib/userdb")
 local zamo = require("zamo")
 
@@ -92,27 +93,6 @@ local COMMENT_CACHE_LIMIT = 4096
 -- 触发后最多保留 60 项。phrase_only 跳过的单字与原来一样不计入此限额。
 local MAX_PROCESSED_AFTER_TRIGGER = 60
 
--- The filter runs once per keystroke and visits every candidate. Keep its
--- static dictionary results bounded so a long-running input method stays fast.
-local function cache_put(env, cache_name, queue_name, head_name, limit, key, value)
-    local cache = env[cache_name]
-    if cache[key] ~= nil then
-        cache[key] = value
-        return
-    end
-    local queue = env[queue_name]
-    if #queue < limit then
-        queue[#queue + 1] = key
-    else
-        -- 固定大小的环形队列：淘汰时不再复制整个队列。
-        local head = env[head_name]
-        cache[queue[head]] = nil
-        queue[head] = key
-        env[head_name] = head % limit + 1
-    end
-    cache[key] = value
-end
-
 -- 从文件加载数据到内存
 local function load_memory_dict(env, filename)
     env.memory_aux_code = {}
@@ -184,18 +164,10 @@ function AuxFilter.init(env)
     end
     env.phrase_only = phrase_only_cfg
 
-    env.aux_code_cache = {}
-    env.aux_code_cache_queue = {}
-    env.aux_code_cache_head = 1
-    env.aux_slot_cache = {}
-    env.aux_slot_cache_queue = {}
-    env.aux_slot_cache_head = 1
-    env.full_aux_cache = {}
-    env.full_aux_cache_queue = {}
-    env.full_aux_cache_head = 1
-    env.comment_cache = {}
-    env.comment_cache_queue = {}
-    env.comment_cache_head = 1
+    env.aux_code_cache = ring_cache.new(AUX_CODE_CACHE_LIMIT)
+    env.aux_slot_cache = ring_cache.new(AUX_SLOT_CACHE_LIMIT)
+    env.full_aux_cache = ring_cache.new(FULL_AUX_CACHE_LIMIT)
+    env.comment_cache = ring_cache.new(COMMENT_CACHE_LIMIT)
 
     -- 确定辅助码文件
     local filename = "lua/aux_code/ZRM_Aux-code.txt"
@@ -259,15 +231,14 @@ end
 function AuxFilter.get_aux_code(env, char)
     -- 内存词典已经是哈希表，不必为查无此词的情况再维护一份队列。
     if env.storage_mode ~= "db" then return env.memory_aux_code[char] end
-    local cached = env.aux_code_cache[char]
+    local cached = env.aux_code_cache.values[char]
     if cached ~= nil then
         return cached or nil
     end
 
     if not env.current_aux_file then return nil end
     local code = env.aux_db:fetch(env.aux_db_prefix .. char)
-    cache_put(env, "aux_code_cache", "aux_code_cache_queue", "aux_code_cache_head",
-        AUX_CODE_CACHE_LIMIT, char, code or false)
+    ring_cache.put(env.aux_code_cache, char, code or false)
     return code
 end
 
@@ -280,7 +251,7 @@ local function table_keys(t)
 end
 
 function AuxFilter.fullAux(env, word)
-    local cached = env.full_aux_cache[word]
+    local cached = env.full_aux_cache.values[word]
     if cached ~= nil then
         return cached
     end
@@ -289,7 +260,7 @@ function AuxFilter.fullAux(env, word)
     local charIndex = 0
     for _, codePoint in utf8.codes(word) do
         local char = utf8.char(codePoint)
-        local charSlots = env.aux_slot_cache[char]
+        local charSlots = env.aux_slot_cache.values[char]
         if charSlots == nil then
             local charAuxCodes = AuxFilter.get_aux_code(env, char)
             if charAuxCodes and #charAuxCodes == 2 and not charAuxCodes:find("%s") then
@@ -309,8 +280,7 @@ function AuxFilter.fullAux(env, word)
             else
                 charSlots = false
             end
-            cache_put(env, "aux_slot_cache", "aux_slot_cache_queue", "aux_slot_cache_head",
-                AUX_SLOT_CACHE_LIMIT, char, charSlots)
+            ring_cache.put(env.aux_slot_cache, char, charSlots)
         end
 
         if charSlots then
@@ -322,14 +292,13 @@ function AuxFilter.fullAux(env, word)
         end
     end
 
-    cache_put(env, "full_aux_cache", "full_aux_cache_queue", "full_aux_cache_head",
-        FULL_AUX_CACHE_LIMIT, word, fullAuxCodes)
+    ring_cache.put(env.full_aux_cache, word, fullAuxCodes)
     return fullAuxCodes
 end
 
 -- 辅助码注释字符串按词缓存，避免同一个词每次按键都重新拼接一遍
 function AuxFilter.get_comment(env, word, auxCodes, fullAuxCodes)
-    local cached = env.comment_cache[word]
+    local cached = env.comment_cache.values[word]
     if cached ~= nil then
         return cached or nil
     end
@@ -348,8 +317,7 @@ function AuxFilter.get_comment(env, word, auxCodes, fullAuxCodes)
         comment = table.concat(parts_comment, "/")
     end
 
-    cache_put(env, "comment_cache", "comment_cache_queue", "comment_cache_head",
-        COMMENT_CACHE_LIMIT, word, comment or false)
+    ring_cache.put(env.comment_cache, word, comment or false)
     return comment
 end
 
@@ -445,7 +413,7 @@ end
 -- 候选真正交给下游时再做整词查询、注释拼接与 Shadow 包装。
 local function annotate(env, cand)
     local word = cand.text
-    local comment = env.comment_cache[word]
+    local comment = env.comment_cache.values[word]
     if comment == nil then
         local codes = AuxFilter.get_aux_code(env, word)
         local slots
@@ -515,7 +483,7 @@ function AuxFilter.func(input, env)
     local plain = key and key:match("^%w+$")
     local first, second
     if plain and not single then first, second = key:sub(1, 1), key:sub(2, 2) end
-    local full_cache = env.full_aux_cache
+    local full_cache = env.full_aux_cache.values
     local chars_first = needs_match and context:get_option("char_priority")
     local show = env.show_aux_notice ~= "none"
     local phrase_only = env.phrase_only
@@ -582,11 +550,10 @@ function AuxFilter.fini(env)
     end
     env.aux_db = nil
     env.memory_aux_code = nil
-    for _, name in ipairs({"aux_code_cache", "aux_slot_cache", "full_aux_cache", "comment_cache"}) do
-        env[name] = nil
-        env[name .. "_queue"] = nil
-        env[name .. "_head"] = nil
-    end
+    env.aux_code_cache = nil
+    env.aux_slot_cache = nil
+    env.full_aux_cache = nil
+    env.comment_cache = nil
 end
 
 return AuxFilter

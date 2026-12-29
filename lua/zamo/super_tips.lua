@@ -12,6 +12,7 @@
 --     - lua/data/my_tips.txt
 --     - lua/data/tips_show.txt
 
+local ring_cache = require("lib/ring_cache")
 local zamo = require("zamo/zamo")
 local userdb = require("zamo/userdb")
 
@@ -21,21 +22,10 @@ local DB_FORMAT_VERSION = "1"
 
 local tips_db
 local CACHE_LIMIT = 1024
-local tip_cache, tip_cache_queue, tip_cache_head = {}, {}, 1
+local tip_cache = ring_cache.new(CACHE_LIMIT)
 
 local function clear_tip_cache()
-    tip_cache, tip_cache_queue, tip_cache_head = {}, {}, 1
-end
-
-local function cache_tip(key, value)
-    if #tip_cache_queue < CACHE_LIMIT then
-        tip_cache_queue[#tip_cache_queue + 1] = key
-    else
-        tip_cache[tip_cache_queue[tip_cache_head]] = nil
-        tip_cache_queue[tip_cache_head] = key
-        tip_cache_head = tip_cache_head % CACHE_LIMIT + 1
-    end
-    tip_cache[key] = value or false
+    ring_cache.clear(tip_cache)
 end
 local tips = {
     status = "pending",
@@ -255,12 +245,12 @@ end
 
 -- 按逻辑 key 查询并解析提示 value。
 local function fetch_tip(key)
-    local cached = tip_cache[key]
+    local cached = tip_cache.values[key]
     if cached ~= nil then return cached or nil end
     local prefix = key .. RECORD_SEPARATOR
     local accessor = tips_db:query(prefix)
     if not accessor then
-        cache_tip(key, nil)
+        ring_cache.put(tip_cache, key, false)
         return nil
     end
 
@@ -274,7 +264,7 @@ local function fetch_tip(key)
 
     accessor = nil
     value = value ~= "" and value or nil
-    cache_tip(key, value)
+    ring_cache.put(tip_cache, key, value or false)
     return value
 end
 

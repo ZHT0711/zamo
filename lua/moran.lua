@@ -92,15 +92,6 @@ function Module.query_translation(translator, input, seg, transform)
     end
 end
 
--- |Returns a list of Candidates.
-function Module.drain_translation(translator, input, seg, transform)
-    local results = {}
-    for cand in Module.query_translation(translator, input, seg, transform) do
-        table.insert(results, cand)
-    end
-    return results
-end
-
 ---Check if a Unicode codepoint is a Chinese character. Up to Unicode 17.
 ---@param codepoint integer
 ---@return boolean
@@ -116,22 +107,6 @@ function Module.unicode_code_point_is_chinese(codepoint)
         or (codepoint >= 0x31350 and codepoint <= 0x323AF)  -- ext h
         or (codepoint >= 0x2EBF0 and codepoint <= 0x2EE5F)  -- ext i
         or (codepoint >= 0x323B0 and codepoint <= 0x3347f)  -- ext j
-end
-
----Get a stateful iterator of each unicode character in a string.
----@param word string
----@return function():(number,string)?
-function Module.chars(word)
-    local f, s, i = utf8.codes(word)
-    local value = nil
-    return function()
-        i, value = f(s, i)
-        if i then
-            return i, utf8.char(value)
-        else
-            return nil
-        end
-    end
 end
 
 ---Get a stateful iterator of each unicode codepoint in a string
@@ -162,101 +137,6 @@ function Module.str_is_chinese(str)
     return true
 end
 
----Take_while but with a limit.
----@generic T
----@param iter function():T?
----@param pred function(T):boolean
----@param limit integer
----@return table<T>
-function Module.peekable_iter_take_while_upto(iter, limit, pred)
-    local ret = {}
-    for _ = 1, limit do
-        if iter:peek() and pred(iter:peek()) then
-            table.insert(ret, iter())
-        else
-            break
-        end
-    end
-    return ret
-end
-
----Create a singleton stateful iterator.
----@generic T
----@param x T
----@return function():T the stateful singleton iterator
-function Module.iter_singleton(x)
-    local taken = false
-    return function()
-        if not taken then
-            taken = true
-            return x
-        else
-            return nil
-        end
-    end
-end
-
----Compose two stateful iterators. The first iterator is not assumed to be always giving nil after the final element.
----@generic T
----@param it1 function():T? the first stateful iterator
----@param it2 function():T? the second stateful iterator
----@return function():T? the composition
-function Module.iter_compose(it1, it2)
-    local it1_done = false
-    return function()
-        if it1_done then
-            return it2()
-        else
-            local x = it1()
-            if x ~= nil then
-                return x
-            else
-                it1_done = true
-                return it2()
-            end
-        end
-    end
-end
-
----Map over each element of an iterator, which is not assumed to always give nil after completion.
----@generic T
----@param it function():T?
----@param f function(T):T
----@return function():T? a new iterator with each element mapped
-function Module.iter_map(it, f)
-    local done = false
-    return function()
-        if done then
-            return nil
-        end
-        local cur = it()
-        if cur then
-            return f(cur)
-        else
-            done = true
-            return nil
-        end
-    end
-end
-
----Create a stateful iterator for all values in a table.
----@generic K
----@generic V
----@param tbl table<K,V>
----@return function():V the stateful iterator
-function Module.iter_table_values(tbl)
-    local cur = next(tbl, nil)
-    return function()
-        if cur == nil then
-            return nil
-        else
-            local ret = cur
-            cur = next(tbl, cur)
-            return ret
-        end
-    end
-end
-
 ---Yield all candidates in an iterator.
 ---@param iter function():Candidate a stateful iterator
 function Module.yield_all(iter)
@@ -264,92 +144,6 @@ function Module.yield_all(iter)
         yield(c)
     end
 end
-
-local Yielder = {}
-Yielder.__index = Yielder
-
-function Yielder.new(before_cb, after_cb)
-    local instance = {
-        stash = {}, -- map<Index, list<Candidate>>
-        index = 0,
-        before_cb = before_cb, -- function(number,Cand): number?, 在準備 yield 前讓用戶檢查一次，如果不應該此時 yield，則返回一個 defer 數字
-        after_cb = after_cb  -- 真正 yield 後通知用戶
-    }
-    setmetatable(instance, Yielder)
-    return instance
-end
-
----原始輸出函數
----@param value Candidate
----@return table 新得到的應該輸出的 deferred value
-function Yielder:__yield(value)
-    local last_minute_defer = self.before_cb and self.before_cb(self.index, value)
-    if last_minute_defer == nil or last_minute_defer <= 0 then
-        yield(value)
-        if self.after_cb then
-            self.after_cb(self.index, value)
-        end
-        self.index = self.index + 1
-        local retval = self.stash[self.index]
-        self.stash[self.index] = nil
-        return retval
-    else
-        self:yield_defer(value, last_minute_defer)
-    end
-end
-
--- 在翻譯開始時重置內部狀態。
-function Yielder:reset()
-    self.stash = {}
-    self.index = 0
-end
-
----輸出 value，同時可能會輸出之前被延遲的value，導致輸出不止一個結果。
----@param value Candidate
-function Yielder:yield(value)
-    local worklist = {value}
-    local i = 1
-    while i <= #worklist do
-        local new_yields = self:__yield(worklist[i])
-        if new_yields then
-            for j = 1, #new_yields do
-                worklist[#worklist + 1] = new_yields[j]
-            end
-        end
-        i = i + 1
-    end
-end
-
-function Yielder:yield_defer(value, delta)
-    if delta <= 0 then
-        self:yield(value)
-    else
-        local index = self.index + delta
-        if self.stash[index] == nil then
-            self.stash[index] = { value }
-        else
-            table.insert(self.stash[index], value)
-        end
-    end
-end
-
-function Yielder:yield_all(iter)
-    for c in iter do
-        self:yield(c)
-    end
-end
-
---- 依次輸出所有被延遲的value，並清空它們。
-function Yielder:clear()
-    for _, deferred_list in pairs(self.stash) do
-        for _, elem in pairs(deferred_list) do
-            yield(elem)
-        end
-    end
-    self.stash = {}
-end
-
-Module.Yielder = Yielder
 
 ---Make a function-based stateful iterator peekable.
 ---Returns a callable object that has two methods 'peek' and 'next'.
@@ -397,31 +191,6 @@ function Module.get_config_bool(env, key, deflt)
         return deflt
     end
     return val
-end
-
-function Module.map(tbl, f)
-    local ret = {}
-    for k, v in pairs(tbl) do
-        ret[k] = f(v)
-    end
-    return ret
-end
-
-function Module.rstrip(s, suffix)
-    if s:sub(-#suffix) == suffix then
-        return s:sub(1, -#suffix - 1)
-    else
-        return s
-    end
-end
-
-function Module.contains(list, item)
-    for i, v in ipairs(list) do
-        if v == item then
-            return true
-        end
-    end
-    return false
 end
 
 function Module.segment_is_reverse_lookup(seg)
