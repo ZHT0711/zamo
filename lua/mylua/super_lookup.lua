@@ -5,6 +5,9 @@
   --lookup: [ zamo_reverse ] #反查滤镜数据库
   --data_source: [ aux, db ] # 优先级：写在前面优先。即使只写db，只要开启enable_tone也能从注释获取声调。
   --enable_tone: true  #启用声调反查
+  --max_scan: 120    # 反查最多扫描候选数，0 关闭
+
+local DEFAULT_MAX_SCAN = 120
 
 -- 工具函数：转义正则特殊字符
 local function alt_lua_punc(s)
@@ -350,6 +353,9 @@ function f.init(env)
     env.enable_tone = config:get_bool('zamo_lookup/enable_tone')
     if env.enable_tone == nil then env.enable_tone = true end
 
+    local max_scan = config:get_int('zamo_lookup/max_scan')
+    env.max_scan = max_scan ~= nil and max_scan or DEFAULT_MAX_SCAN
+
     -- 2. 读取数据源
     local sources_list = config:get_list('zamo_lookup/data_source')
     env.data_sources = {}
@@ -466,33 +472,40 @@ function f.func(input, env)
     local words = {}
     local max_len = 0
     local has_any_match = false
+    local max_scan = env.max_scan
+    if max_scan == nil then max_scan = DEFAULT_MAX_SCAN end
+    local scanned = 0
 
     for cand in input:iter() do
-        if cand.type == "sentence" then goto skip end
-        local cand_text = cand.text
-        local first = cand_text:byte(1)
-        if not first or first < 128 then goto skip end
-        local len = get_utf8_len(cand_text)
-        if not len or len == 0 then goto skip end
-        local idx = match_source(env, cand, cand_text, len, clean_fuma, tones)
-        if idx then
-            has_any_match = true
-            if chars_first and len > 1 then
-                -- 原单字优先模式下，词组维持上游顺序，跨来源不重排。
-                words[#words + 1] = cand
-            elseif chars_first and idx == 1 then
-                yield(cand)
-            else
-                local group = buckets[idx][len]
-                if not group then
-                    group = {}
-                    buckets[idx][len] = group
+        scanned = scanned + 1
+        do
+            if cand.type == "sentence" then goto skip end
+            local cand_text = cand.text
+            local first = cand_text:byte(1)
+            if not first or first < 128 then goto skip end
+            local len = get_utf8_len(cand_text)
+            if not len or len == 0 then goto skip end
+            local idx = match_source(env, cand, cand_text, len, clean_fuma, tones)
+            if idx then
+                has_any_match = true
+                if chars_first and len > 1 then
+                    -- 原单字优先模式下，词组维持上游顺序，跨来源不重排。
+                    words[#words + 1] = cand
+                elseif chars_first and idx == 1 then
+                    yield(cand)
+                else
+                    local group = buckets[idx][len]
+                    if not group then
+                        group = {}
+                        buckets[idx][len] = group
+                    end
+                    group[#group + 1] = cand
+                    if len > max_len then max_len = len end
                 end
-                group[#group + 1] = cand
-                if len > max_len then max_len = len end
             end
+            ::skip::
         end
-        ::skip::
+        if max_scan > 0 and scanned >= max_scan then break end
     end
 
     -- 词优先必须看完整个输入，才能保证晚到的长词排在前面。

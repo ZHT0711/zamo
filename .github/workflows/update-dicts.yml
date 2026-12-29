@@ -73,6 +73,14 @@ jobs:
       - name: Sync into dicts/
         run: bash .github/scripts/sync-dicts.sh
 
+      - name: Install PyYAML
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-yaml
+
+      - name: Validate YAML files and dictionary headers
+        run: python3 .github/scripts/validate-yaml.py
+
       - name: Open or update sync pull request
         env:
           GH_TOKEN: ${{ github.token }}
