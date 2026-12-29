@@ -83,6 +83,7 @@
 -- 2. 支持多句子输出
 
 local moran = require("moran")
+local ring_cache = require("lib/ring_cache")
 local top = {}
 
 local kAny = 0
@@ -152,9 +153,7 @@ function top.init(env)
     -- 出簡讓全相關配置項
     env.ijrq_enable = env.engine.schema.config:get_bool("moran/ijrq/enable")
     if env.ijrq_enable then
-        env.short_codes = {}
-        env.short_code_queue = {}
-        env.short_code_head = 1
+        env.short_codes = ring_cache.new(short_code_cache_size)
     end
     env.ijrq_defer = env.engine.schema.config:get_int("moran/ijrq/defer") or env.engine.schema.config:get_int("menu/page_size") or 5
     env.ijrq_hint = env.engine.schema.config:get_bool("moran/ijrq/show_hint")
@@ -198,14 +197,13 @@ function top.fini(env)
     env.smart = nil
     env.rfixed = nil
     env.short_codes = nil
-    env.short_code_queue = nil
     env.fixtranslator = nil
     collectgarbage()
 end
 
 -- 固定碼表在本方案實例內不變。只保留可參與讓全的一至三碼，維持詞典中的先後順序。
 local function short_codes_for(env, text)
-    local codes = env.short_codes[text]
+    local codes = env.short_codes.values[text]
     if codes then return codes end
 
     codes = no_short_codes
@@ -215,16 +213,7 @@ local function short_codes_for(env, text)
             codes[#codes + 1] = code
         end
     end
-    local queue = env.short_code_queue
-    if #queue == short_code_cache_size then
-        local head = env.short_code_head
-        env.short_codes[queue[head]] = nil
-        queue[head] = text
-        env.short_code_head = head % short_code_cache_size + 1
-    else
-        queue[#queue + 1] = text
-    end
-    env.short_codes[text] = codes
+    ring_cache.put(env.short_codes, text, codes)
     return codes
 end
 

@@ -4,10 +4,8 @@ local META_KEY_PREFIX = "\001" .. "/"
 local db_pool = setmetatable({}, { __mode = "v" })
 
 ---@class WrappedUserDb: UserDb
----@field meta_query fun(self: self, prefix: string): DbAccessor
 ---@field meta_fetch fun(self: self, key: string): string|nil
 ---@field meta_update fun(self: self, key: string, value: string): boolean
----@field meta_erase fun(self: self, key: string): boolean
 ---@field query_with fun(self: self, prefix: string, handler: fun(key: string, value: string))
 ---@field empty fun(self: self, include_metafield?: boolean) -- 清空数据库
 
@@ -25,18 +23,6 @@ end
 --- @return boolean
 function extends:meta_update(key, value)
   return self._db:update(META_KEY_PREFIX .. key, value)
-end
-
---- @param key string
---- @return boolean
-function extends:meta_erase(key)
-  return self._db:erase(META_KEY_PREFIX .. key)
-end
-
---- @param prefix string
---- @return DbAccessor
-function extends:meta_query(prefix)
-  return self._db:query(META_KEY_PREFIX .. prefix)
 end
 
 function extends:query_with(prefix, handler)
@@ -107,10 +93,6 @@ end
 
 function userdb.LevelDb(db_name)
   return userdb.UserDb(db_name, "userdb")
-end
-
-function userdb.TableDb(db_name)
-  return userdb.UserDb(db_name, "plain_userdb")
 end
 
 return userdb

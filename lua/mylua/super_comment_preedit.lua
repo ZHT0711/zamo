@@ -1,6 +1,7 @@
 --@namzxyz https://github.com/amzxyz/rime_wanxiang
 -- 2026-10-17: 静态拆分词典采用有界正/负结果缓存。
 
+local ring_cache = require('lib/ring_cache')
 local zamo = require('zamo')
 
 local tone_map = {
@@ -40,16 +41,12 @@ end
 function CF.fini(env)
     env.chaifen_dict = nil
     env.chaifen_cache = nil
-    env.chaifen_queue = nil
-    env.chaifen_head = nil
 end
 
 function CF.get_dict(env)
     if env.chaifen_dict == nil then
         env.chaifen_dict = ReverseLookup("zamo_chaifen")
-        env.chaifen_cache = {}
-        env.chaifen_queue = {}
-        env.chaifen_head = 1
+        env.chaifen_cache = ring_cache.new(1024)
     end
     return env.chaifen_dict
 end
@@ -59,18 +56,10 @@ function CF.get_comment(cand, env)
     if not dict then return "" end
 
     local text = cand.text
-    local raw = env.chaifen_cache[text]
+    local raw = env.chaifen_cache.values[text]
     if raw == nil then
         raw = dict:lookup(text)
-        local queue = env.chaifen_queue
-        if #queue < 1024 then
-            queue[#queue + 1] = text
-        else
-            env.chaifen_cache[queue[env.chaifen_head]] = nil
-            queue[env.chaifen_head] = text
-            env.chaifen_head = env.chaifen_head % 1024 + 1
-        end
-        env.chaifen_cache[text] = raw and raw ~= "" and raw or false
+        ring_cache.put(env.chaifen_cache, text, raw and raw ~= "" and raw or false)
     end
     if not raw or raw == "" then return "" end
 
@@ -335,6 +324,9 @@ end
 -- ----------------------
 -- 主函数：根据优先级处理候选词的注释和preedit
 -- ----------------------
+local COMMENT_LIMIT = 512
+local MAX_BYTES = 192
+
 local ZH = {}
 function ZH.init(env)
     local config = env.engine.schema.config
@@ -366,9 +358,7 @@ function ZH.init(env)
     settings.pinyin_segment_pattern = "[^" .. auto_delimiter .. manual_delimiter .. "]+"
     local delimiters = (auto_delimiter .. manual_delimiter):gsub("(%W)", "%%%1")
     settings.preedit_separator = delimiters ~= "" and ("[" .. delimiters .. "]") or nil
-    env.comment_cache = {}
-    env.comment_queue = {}
-    env.comment_head = 1
+    env.comment_cache = ring_cache.new(COMMENT_LIMIT)
     env.tone_map = {}
     for d = 0, 9 do
         local k = tostring(d)
@@ -385,25 +375,19 @@ function ZH.fini(env)
     SV.fini(env)
     env.corrections_cache = nil
     env.tone_map = nil
-    env.comment_cache, env.comment_queue, env.comment_head = nil, nil, nil
+    env.comment_cache = nil
 end
 
 -- 只存字符串、数字和拆分结果，不跨轮保留 Candidate 或 Context。
 -- 过长的动态句子不进缓存。相同注释可以共用音节和辅码。
-local COMMENT_LIMIT = 512
-local MAX_BYTES = 192
 local function comment_info(env, raw)
-    local info = env.comment_cache[raw]
+    local info = env.comment_cache.values[raw]
     if info then return info end
     local settings = env.settings
     local clean = raw:gsub(settings.quick_code_indicator, ''):gsub(settings.pin_indicator, '')
     info = { clean = clean }
     if #raw <= MAX_BYTES then
-        local queue, head = env.comment_queue, env.comment_head
-        if queue[head] then env.comment_cache[queue[head]] = nil end
-        queue[head] = raw
-        env.comment_cache[raw] = info
-        env.comment_head = head % COMMENT_LIMIT + 1
+        ring_cache.put(env.comment_cache, raw, info)
     end
     return info
 end
