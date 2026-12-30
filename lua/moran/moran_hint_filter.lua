@@ -116,7 +116,6 @@ function Module.fini(env)
     tips_reverse_loaded = false
     tips_file_content = nil
     tips_last_check = nil
-    collectgarbage()
 end
 
 -- Get tips code (returns first code from array)

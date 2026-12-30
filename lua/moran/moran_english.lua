@@ -86,7 +86,6 @@ end
 
 function Translator.fini(env)
     env.translator = nil
-    collectgarbage()
 end
 
 function Translator.func(input, seg, env)
