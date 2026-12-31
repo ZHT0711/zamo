@@ -43,3 +43,6 @@ jobs:
 
       - name: Validate YAML files and dictionary headers
         run: python3 .github/scripts/validate-yaml.py
+
+      - name: Validate Plum recipes and grammar naming
+        run: python3 .github/scripts/validate-recipes.py

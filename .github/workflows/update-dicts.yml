@@ -22,7 +22,6 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: write
-      pull-requests: write
     steps:
       - name: Checkout
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -81,10 +80,7 @@ jobs:
       - name: Validate YAML files and dictionary headers
         run: python3 .github/scripts/validate-yaml.py
 
-      - name: Open or update sync pull request
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SYNC_BRANCH: chore/sync-dicts
+      - name: Commit and push dictionary updates
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
@@ -96,17 +92,9 @@ jobs:
           fi
 
           sync_date="$(date -u +%F)"
-          title="chore(dicts): 同步 wanxiang 夜间词库 ${sync_date}"
-          body="自动同步上游 \`amzxyz/rime-wanxiang\` (\`dict-nightly\`) 夜间词库更新（${sync_date}）。"
-
-          git checkout -B "$SYNC_BRANCH"
-          git commit -m "$title"
-          git push --force origin "HEAD:refs/heads/$SYNC_BRANCH"
-
-          pr_number="$(gh pr list --base main --head "$SYNC_BRANCH" --state open --json number --jq '.[0].number // empty')"
-          if [[ -n "$pr_number" ]]; then
-            gh pr edit "$pr_number" --title "$title" --body "$body"
-            echo "Updated existing PR #${pr_number}"
-          else
-            gh pr create --base main --head "$SYNC_BRANCH" --title "$title" --body "$body"
+          git commit -m "chore(dicts): 同步 wanxiang 夜间词库 ${sync_date}"
+          if ! git push origin HEAD:main; then
+            echo "推送失败，拉取最新 main 并变基重试一次"
+            git pull --rebase origin main
+            git push origin HEAD:main
           fi
