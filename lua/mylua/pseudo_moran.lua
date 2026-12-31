@@ -184,10 +184,10 @@ function top.init(env)
     -- 可在 schema 中用 moran/max_candidates 配置，默認 150（約 30 頁）。
     env.max_candidates = env.engine.schema.config:get_int("moran/max_candidates") or 150
 
-    -- 只調整本翻譯器額外請求回收的頻率，不更改 Lua 全域 GC 模式。
-    -- Lua 5.4 預設每 8 次查詢手動步進一次。設為 1 可還原逐次步進。
-    local interval = env.engine.schema.config:get_int("moran/gc_step_interval")
-    env.gc_step_interval = math.max(1, interval or (_VERSION == "Lua 5.4" and 8 or 1))
+    -- librime-lua #442 在綁定層調度 GC；Lua 版本不能用來識別插件版本。
+    -- 缺省或非正值：交給宿主。舊宿主如確有需要，可設正整數恢復每 N 次查詢步進。
+    local interval = env.engine.schema.config:get_int("moran/gc_step_interval") or 0
+    env.gc_step_interval = interval > 0 and interval or nil
     env.gc_remaining = env.gc_step_interval
     env.gc_pending = false
 end
@@ -198,7 +198,6 @@ function top.fini(env)
     env.rfixed = nil
     env.short_codes = nil
     env.fixtranslator = nil
-    collectgarbage()
 end
 
 -- 固定碼表在本方案實例內不變。只保留可參與讓全的一至三碼，維持詞典中的先後順序。
@@ -232,12 +231,10 @@ local function matching_first_short_code(env, input_prefix, seg, text, short_hea
     end
 end
 
--- 通常在 Rime 取走首選後回收。若候選流提前丟棄，下一次查詢補做這一步。
+-- 僅供顯式啟用的舊宿主：首選取走後步進；中斷的候選流留到下次查詢。
 local function collect_pending(env)
-    if env.gc_pending then
-        env.gc_pending = false
-        collectgarbage("step", 0)
-    end
+    env.gc_pending = false
+    collectgarbage("step", 0)
 end
 
 local function output_from_fixed(env, cand, is_sentence_making, len, output)
@@ -270,13 +267,10 @@ local function transform_aux_comment(cand)
 end
 
 function top.func(input, seg, env)
-    collect_pending(env)
-    if env.gc_step_interval == 1 then
-        env.gc_pending = true
-    else
+    if env.gc_step_interval then
+        if env.gc_pending then collect_pending(env) end
         env.gc_remaining = env.gc_remaining - 1
-        if env.gc_remaining <= 0 or not collectgarbage("isrunning") then
-            -- 宿主暫停自動 GC 時維持原有的逐次步進。
+        if env.gc_remaining <= 0 then
             env.gc_remaining = env.gc_step_interval
             env.gc_pending = true
         end
@@ -299,7 +293,7 @@ function top.func(input, seg, env)
         yield(cand)
         output_count = output_count + 1
         if output_count == 1 then
-            collect_pending(env)
+            if env.gc_pending then collect_pending(env) end
             if inject_pending then
                 -- 固定候選只在首選已被取走後按需讀取。
                 local translation, candidates = fixed_translation, fixed_cands
@@ -490,7 +484,7 @@ function top.func(input, seg, env)
             for cand in moran.query_translation(env.fixed, input, seg) do fallback(cand) end
         end
     end
-    collect_pending(env)
+    if env.gc_pending then collect_pending(env) end
 end
 
 

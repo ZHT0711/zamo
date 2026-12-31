@@ -56,6 +56,8 @@
 
 新增设置时写进对应 `.custom.yaml` 已有的 `patch`，用空格缩进。保留 `7`、`8`、`9`、`0` 作为声调键时，候选数量最多设为 6。保存后重新部署。[Rime 定制指南](https://github.com/rime/home/wiki/CustomizationGuide)
 
+主翻译器默认将 Lua 垃圾回收交给宿主。元书 4.0.0 (765) 已包含 [librime-lua #442](https://github.com/hchunhui/librime-lua/pull/442)，不需要手动步进。如果个人补丁里原来设置了正数的 `moran/gc_step_interval`，请移除或设为 `0` 并重新部署。仅在旧插件上确认有内存问题时，再在 `zamo_pro.custom.yaml` 的 `patch` 内设 `moran/gc_step_interval: 8`（每 8 次查询额外执行一次 GC 步进；`1` 表示每次）。这个设置不修改 Lua 的全局 GC 模式。
+
 主方案还会加载拆分注释、英文混输和字集过滤等依赖。复制配置时请保留完整的方案与词库文件。`build/` 由部署生成，`*.userdb/` 保存本机用户数据。
 
 ## 参考与致谢

@@ -38,5 +38,8 @@ jobs:
           done < <(find lua -name '*.lua' -print0)
           echo "Checked ${count} Lua files with luac -p."
 
+      - name: Check translator GC policy and candidate stream
+        run: lua5.4 .github/tests/translator_gc.lua
+
       - name: Validate YAML files and dictionary headers
         run: python3 .github/scripts/validate-yaml.py

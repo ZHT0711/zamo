@@ -238,7 +238,6 @@ local function init_database(config)
         return false
     end
 
-    collectgarbage("collect")
     tips.status = "done"
     return true
 end
