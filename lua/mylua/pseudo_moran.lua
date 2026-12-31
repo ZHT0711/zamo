@@ -137,7 +137,10 @@ function top.init(env)
     env.rfixed = moran.Thunk(function()
         return ReverseLookup(env.engine.schema.config:get_string("fixed/dictionary") or "moran_fixed")
     end)
-    env.fixtranslator = Component.Translator(env.engine, "", "script_translator@translator")
+    env.enable_model_candidate = moran.get_config_bool(env, "moran/enable_model_candidate", false)
+    if env.enable_model_candidate then
+        env.fixtranslator = Component.Translator(env.engine, "", "script_translator@translator")
+    end
 
     -- 簡快碼相關配置項
     env.quick_code_indicator = env.engine.schema.config:get_string("moran/quick_code_indicator") or "⚡️"
@@ -181,8 +184,12 @@ function top.init(env)
     env.disable_sentence_candidates_upto = env.engine.schema.config:get_int("moran/disable_sentence_candidates_upto") or 0
 
     -- 候選總數上限：限制 smart 迭代器的 yield 總量，避免長句時全量遍歷。
-    -- 可在 schema 中用 moran/max_candidates 配置，默認 150（約 30 頁）。
-    env.max_candidates = env.engine.schema.config:get_int("moran/max_candidates") or 150
+    -- 可在 schema 中用 moran/max_candidates 配置，默認 30（5 頁 × 6 候選）。
+    env.max_candidates = env.engine.schema.config:get_int("moran/max_candidates") or 30
+    local max_sentences = env.engine.schema.config:get_int("frequency/max_sentences")
+    env.max_sentences = max_sentences and max_sentences > 0 and max_sentences or nil
+    local page_size = env.engine.schema.config:get_int("menu/page_size")
+    env.page_size = page_size and page_size > 0 and page_size or 6
 
     -- librime-lua #442 在綁定層調度 GC；Lua 版本不能用來識別插件版本。
     -- 缺省或非正值：交給宿主。舊宿主如確有需要，可設正整數恢復每 N 次查詢步進。
@@ -381,23 +388,37 @@ function top.func(input, seg, env)
 
         local cand = smart_iter()
         if cand and cand.type == "sentence" then
-            if output_count < env.max_candidates then
+            if env.fixtranslator and output_count < env.max_candidates then
                 output_model(env, input, seg, output)
             end
             local sentences = {}
-            local sentence_limit = env.max_candidates - output_count
+            local remaining = env.max_candidates - output_count
+            local sentence_limit = env.max_sentences and math.min(remaining, env.max_sentences) or remaining
             while cand and cand.type == "sentence" and #sentences < sentence_limit do
                 sentences[#sentences + 1] = cand
-                if #sentences == sentence_limit then break end
+                if #sentences == remaining then
+                    cand = nil
+                    break
+                end
                 cand = smart_iter()
             end
-            -- 達到上限後不再爲了尋找不會輸出的 completion 遍歷整個迭代器。
-            if #sentences < sentence_limit then
-                while cand and cand.type == "completion" and output_count < env.max_candidates do
-                    output(cand)
-                    if output_count >= env.max_candidates then break end
-                    cand = smart_iter()
+            -- 達到上限後不再爲了尋找不會輸出的 completion 遍歷整個迭代器，
+            -- 同時限制在輸出整句前先排空的 completion 數量。
+            local completion_budget = env.max_candidates - output_count - #sentences
+            if env.page_size and completion_budget > env.page_size then
+                completion_budget = env.page_size
+            end
+            local completion_count = 0
+            while cand and cand.type == "completion"
+                and completion_count < completion_budget
+                and output_count + #sentences < env.max_candidates do
+                output(cand)
+                completion_count = completion_count + 1
+                if output_count >= env.max_candidates then
+                    cand = nil
+                    break
                 end
+                cand = smart_iter()
             end
             for i = 1, #sentences do
                 if output_count >= env.max_candidates then break end
