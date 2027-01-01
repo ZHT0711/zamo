@@ -12,11 +12,11 @@ if (location.hash !== "#tips") {
   const hint = document.createElement("link")
   hint.rel = "preload"
   hint.as = "script"
-  hint.href = "preview.js"
+  hint.href = "preview.js?v=3"
   document.head.append(hint)
 }
 </script>
-<link rel="preload" href="app.js?v=2" as="script">
+<link rel="preload" href="app.js?v=3" as="script">
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
@@ -88,7 +88,7 @@ if (location.hash !== "#tips") {
 </section>
 <section id="codes" hidden>
   <div class="lead">
-    <div><h1>简码速查</h1><p>可按字词或编码检索 <span id="total">199,106</span> 条固定字词。</p></div>
+    <div><h1>简码速查</h1><p>可按字词或编码检索 <span id="total">199,105</span> 条固定字词。</p></div>
     <div class="query">
       <form role="search" id="codeForm">
         <svg class="icon"><use href="#search"/></svg>
@@ -109,6 +109,6 @@ if (location.hash !== "#tips") {
 <footer class="wrap"><span>雑䁿 · 小鹤双拼 + 墨奇码</span><div><a href="https://github.com/ZHT0711/zamo#readme" rel="noopener" target="_blank">安装说明 ↗</a>
 <a href="https://github.com/ZHT0711/zamo/blob/main/tools/README.md" rel="noopener" target="_blank">数据来源 ↗</a></div></footer>
 <div class="toast" role="status" hidden></div>
-<script src="app.js?v=2"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>

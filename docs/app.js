@@ -21,7 +21,7 @@ function loadData(name, fileName = name) {
   if (window[name]) return Promise.resolve()
   if (!loaded.has(name)) {
     const file = document.createElement("script")
-    file.src = fileName + ".js"
+    file.src = fileName + ".js" + (["preview", "shortcuts"].includes(fileName) ? "?v=3" : "")
     loaded.set(name, new Promise((resolve, reject) => {
       file.onload = () => window[name] ? resolve() : reject(Error("字表内容不完整。"))
       file.onerror = () => reject(Error("字表加载失败，请检查网络或本地文件。"))

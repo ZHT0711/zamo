@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import base64
 import gzip
+import hashlib
 import json
 import string
 import re
@@ -67,10 +68,26 @@ def characters(frequency=None):
         yield "\t".join([char + code, first.strip("{}"), last.strip("{}"), *sounds])
 
 
+# A single digest covers the public vocabulary. Never commit a list of private
+# words or per-name hashes. Reordering and changing weights need no approval.
+PUBLIC_WORDS = "04ee31ec1a86203777cd5d00743b19062e277385e1ad32bee7867530252ddea5"
+
+
+def check_vocabulary(words):
+    digest = hashlib.sha256("\n".join(sorted(words)).encode("utf-8")).hexdigest()
+    if digest != PUBLIC_WORDS:
+        raise ValueError("Public vocabulary changed. Review multi-character entries locally "
+                         "before updating PUBLIC_WORDS in tools/guide.py.")
+
+
 def shortcuts():
+    phrases = set()
     table = defaultdict(list)
     for word, key, *rest in entries("moran_fixed_simp.dict.yaml"):
+        if len(word) > 1:
+            phrases.add(word)
         table[key].append((int(rest[0] or "0") if rest else 0, word))
+    check_vocabulary(phrases)
     for key in sorted(table, key=lambda x: (len(x), x)):
         words = [word for _, word in sorted(table[key], key=lambda x: -x[0])]
         yield "\t".join([key, *words])
@@ -109,11 +126,21 @@ def preview(chars, codes, frequency):
         keyboard[key] = sorted(roots[key].items(), key=lambda item: (
             item[0] != part, -frequency.get(item[1], 0)))
 
+    seed = dict.fromkeys(SAMPLES + KEY_EXAMPLES + "行我马月日")
+    return {
+        "examples": SAMPLES,
+        "chars": [by_char[c] for c in seed],
+        "parts": keyboard,
+        **shortcut_preview(codes),
+    }
+
+
+def shortcut_preview(codes):
     verified = {}
     for line in (ROOT / "tools/verified.tsv").read_text(encoding="utf-8").splitlines()[1:]:
         code, word, selection, *alt = line.split("\t")
         if code in verified or selection not in ("1", "2") or len(alt) not in (0, 2):
-            raise ValueError(f"Invalid verified route: {line}")
+            raise ValueError("Invalid verified route in tools/verified.tsv")
         verified[code] = [word, int(selection), *alt]
     singles, featured = {}, {}
     for line in codes:
@@ -126,11 +153,9 @@ def preview(chars, codes, frequency):
             if word not in words or (alt and alt[0] not in words):
                 raise ValueError(f"Recheck verified words for {key}")
             featured[key] = line
-    seed = dict.fromkeys(SAMPLES + KEY_EXAMPLES + "行我马月日")
+    if verified.keys() != featured.keys():
+        raise ValueError("Missing verified code in public dictionary")
     return {
-        "examples": SAMPLES,
-        "chars": [by_char[c] for c in seed],
-        "parts": keyboard,
         "singles": [singles[k] for k in string.ascii_lowercase],
         "featured": [featured[k] for k in verified],
         "verified": verified,
@@ -166,11 +191,24 @@ def standalone(path):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--offline", type=Path, help="also generate a self-contained HTML file")
+    output = parser.add_mutually_exclusive_group()
+    output.add_argument("--offline", type=Path, help="also generate a self-contained HTML file")
+    output.add_argument("--check", action="store_true", help="verify the public shortcut snapshot without writing")
     args = parser.parse_args()
+    codes = list(shortcuts())
+    if args.check:
+        script = (DOCS / "shortcuts.js").read_text(encoding="ascii")
+        encoded = json.loads(script.split("window.shortcuts = ", 1)[1])
+        if gzip.decompress(base64.b64decode(encoded)) != "\n".join(codes).encode("utf-8"):
+            raise ValueError("Rebuild docs/shortcuts.js from the public dictionary")
+        payload = (DOCS / "preview.js").read_text(encoding="utf-8").split("window.guidePreview = ", 1)[1]
+        data = json.loads(payload)
+        if any(data.get(k) != v for k, v in shortcut_preview(codes).items()):
+            raise ValueError("Rebuild docs/preview.js from the public dictionary")
+        print("Public shortcut vocabulary and browser snapshot verified")
+        raise SystemExit
     freq = {}
     chars = list(characters(freq))
-    codes = list(shortcuts())
     write_preview(preview(chars, codes, freq))
     write_data("characters", chars)
     write_data("shortcuts", codes)

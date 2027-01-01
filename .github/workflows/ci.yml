@@ -50,6 +50,9 @@ jobs:
       - name: Validate Plum recipes and grammar naming
         run: python3 .github/scripts/validate-recipes.py
 
+      - name: Check public shortcut vocabulary and browser data
+        run: python3 tools/guide.py --check
+
       - name: Validate schema switches, bindings, and simplifiers
         run: |
           python3 .github/scripts/validate-schema.py

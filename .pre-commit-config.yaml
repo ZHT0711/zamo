@@ -25,6 +25,13 @@ repos:
         files: ^(recipe\.yaml|.*\.recipe\.yaml|[^/]+\.yaml|dicts/.*|lua/.*|opencc/.*|custom_phrase\.txt|\.github/scripts/validate-recipes\.py)$
         pass_filenames: false
 
+      - id: check-guide
+        name: Check public shortcut vocabulary and browser data
+        entry: python3 tools/guide.py --check
+        language: system
+        files: ^(moran_fixed_simp\.dict\.yaml|tools/(guide\.py|verified\.tsv)|docs/(shortcuts|preview)\.js)$
+        pass_filenames: false
+
       - id: validate-schema
         name: Validate schema switches, bindings, and simplifiers
         entry: bash -c 'python3 .github/scripts/validate-schema.py && python3 .github/tests/validate-schema.py'
