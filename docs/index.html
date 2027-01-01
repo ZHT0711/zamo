@@ -6,7 +6,17 @@
 <meta name="description" content="雑䁿输入法随手查。用小鹤双拼和墨奇码拆字，练习常用按键，按字词或编码双向查询固定简码。">
 <title>墨奇拆字 · 雑䁿</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='9' fill='%23be482f'/%3E%3Cpath d='M9 10h30L10 38h29M10 19v9m28-8v9' fill='none' stroke='white' stroke-width='4'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=2">
+<script id="warmup">
+if (location.hash !== "#tips") {
+  const hint = document.createElement("link")
+  hint.rel = "preload"
+  hint.as = "script"
+  hint.href = "preview.js"
+  document.head.append(hint)
+}
+</script>
+<link rel="preload" href="app.js?v=2" as="script">
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
@@ -39,7 +49,18 @@
     </div>
   </div>
   <div class="choices" id="choices"></div>
-  <div id="drawing" aria-live="polite"><div class="empty">正在加载拆字表…</div></div>
+  <div id="drawing" aria-live="polite" aria-busy="true"><div class="empty">正在准备拆字示例…</div></div>
+  <div class="subhead"><h2>部件键位</h2><span>点键看部件，点例字看拆法</span></div>
+  <div class="partmap">
+    <div id="partKeys" role="group" aria-label="墨奇部件键盘"></div>
+    <div class="part-panel">
+      <div class="part-heading">
+        <strong id="partLabel" aria-live="polite"></strong>
+        <button id="expandParts" aria-controls="partSamples" aria-expanded="false"></button>
+      </div>
+      <div id="partSamples"></div>
+    </div>
+  </div>
   <div class="subhead"><h2>拆字要领</h2><span>点例字看拆法</span></div>
   <div class="lessons" id="lessons">
     <button data-char="码"><b>码</b><span><strong>左右取两端</strong>左边「石」取 u，右边「马」取 m。</span></button>
@@ -67,7 +88,7 @@
 </section>
 <section id="codes" hidden>
   <div class="lead">
-    <div><h1>简码速查</h1><p>可按字词或编码检索 199,106 条固定字词。</p></div>
+    <div><h1>简码速查</h1><p>可按字词或编码检索 <span id="total">199,106</span> 条固定字词。</p></div>
     <div class="query">
       <form role="search" id="codeForm">
         <svg class="icon"><use href="#search"/></svg>
@@ -88,6 +109,6 @@
 <footer class="wrap"><span>雑䁿 · 小鹤双拼 + 墨奇码</span><div><a href="https://github.com/ZHT0711/zamo#readme" rel="noopener" target="_blank">安装说明 ↗</a>
 <a href="https://github.com/ZHT0711/zamo/blob/main/tools/README.md" rel="noopener" target="_blank">数据来源 ↗</a></div></footer>
 <div class="toast" role="status" hidden></div>
-<script src="app.js"></script>
+<script src="app.js?v=2"></script>
 </body>
 </html>

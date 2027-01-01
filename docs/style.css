@@ -41,7 +41,10 @@ form .icon{color:var(--muted)}
 form input{width:100%;outline:none!important;border:none;background:none;font-size:16px}
 .solid{background:var(--green);color:white;white-space:nowrap;padding:8px 21px;border-radius:8px;font-weight:600}
 .solid:hover:not(:disabled){background:#114b3c;color:white}
-.samples{font-size:14px;margin:9px 0 0 5px;gap:16px;color:var(--muted);flex-wrap:wrap}
+main>section{scroll-margin-top:180px}
+#drawing[aria-busy=true] .empty{min-height:350px;display:grid;place-items:center}
+#drawing[aria-busy=true]~*{visibility:hidden}
+.samples{min-height:1.7em;font-size:14px;margin:9px 0 0 5px;gap:16px;color:var(--muted);flex-wrap:wrap}
 .samples button{color:var(--green);font-weight:520}
 .samples button:hover{text-decoration:underline;text-underline-offset:3px}
 .choices{gap:6px;flex-wrap:wrap;margin-bottom:18px}
@@ -105,6 +108,26 @@ footer.wrap{padding:24px 0;border-top:1px solid var(--line);gap:12px;flex-wrap:w
 footer div{gap:20px}
 .toast{position:fixed;bottom:28px;left:50%;transform:translateX(-50%);background:var(--ink);color:white;padding:9px 18px;border-radius:9px;z-index:3}
 .empty{padding:44px;text-align:center;color:var(--muted)}
+/* Radical keyboard */
+.partmap{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);align-items:start;gap:28px;border:1px solid var(--line);border-radius:18px;background:var(--panel);padding:24px 28px}
+.partmap .maprow button{font-size:13px;width:9%;padding:4px 0 5px}
+.partmap .maprow b{font-size:21px}
+.partmap .maprow button[aria-pressed=true]{background:var(--green);border-color:var(--green);color:var(--soft)}
+.partmap button[aria-pressed=true] b{color:white}
+.part-panel{border-left:1px solid var(--line);padding-left:28px}
+.part-heading,.more-choices{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.part-heading{font-size:15px;margin-bottom:14px}
+.part-heading button{color:var(--green);font-size:14px}
+#partSamples{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+#partSamples button{display:flex;gap:12px;align-items:center;justify-content:center;background:#eef2e9;padding:10px 6px;border:1px solid transparent;border-radius:9px;font:22px/1.5 var(--serif)}
+#partSamples button:hover{border-color:var(--green)}
+#partSamples span{color:var(--green);overflow-wrap:anywhere}
+#partSamples .icon{width:15px;color:#799184}
+#partSamples b{font-weight:500}
+.more-choices{color:var(--muted);font-size:14px}
+.retry{display:block;margin:12px auto}
+#results{scroll-margin-top:18px}
+#results:empty{min-height:70vh}
 /* Interactive examples */
 .demo{display:grid;grid-template-columns:245px 1fr}
 #topics{display:grid;align-content:start;background:#eef2e9;padding:18px;gap:4px}
@@ -148,6 +171,10 @@ td:last-child{font-size:14px}
 .alt{display:block;color:var(--muted);font-size:12px;margin-top:4px}
 .alt code{font-size:13px}
 td:last-child kbd{margin-left:7px}
+@media(max-width:980px){
+  .partmap{padding:18px;gap:18px}.part-panel{padding-left:18px}
+  #partSamples button{gap:6px;font-size:19px}
+}
 @media(max-width:880px){
   .wrap{width:92%}.brand small{display:none}.bar{height:66px}.lead{gap:18px}
   .diagram{padding:24px}.info{gap:8px}.radicals{gap:34px}
@@ -155,6 +182,13 @@ td:last-child kbd{margin-left:7px}
   .demo{grid-template-columns:195px 1fr}#topics{padding:10px}#lesson{padding:24px}
 }
 @media(max-width:730px){
+  #drawing[aria-busy=true] .empty{min-height:calc(360px + min(33vw,160px))}
+  .partmap{grid-template-columns:1fr;padding:14px 7px;gap:16px}
+  .part-panel{padding:12px 6px 0;border-left:none;border-top:1px solid var(--line)}
+  .part-heading{margin-bottom:10px}.partmap .maprow b{font-size:17px}
+  .subhead{gap:8px}.subhead h2{font-size:21px;white-space:nowrap}.subhead span{font-size:12px}
+  #partSamples button{padding:6px}.more-choices{width:100%;margin-top:5px}
+
   .bar{height:auto;flex-wrap:wrap;padding-top:15px}.brand small{display:block}.brand svg{width:31px}
   nav{order:3;width:100%;height:50px;justify-content:space-around;gap:10px;margin-top:5px}
   main{padding:26px 0}.lead{display:block;margin-bottom:18px}.lead p{font-size:14px;margin-top:6px}.query{width:100%;margin-top:18px}

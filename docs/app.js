@@ -7,31 +7,80 @@ const icon = name => `<svg class="icon" aria-hidden="true"><use href="#${name}"/
 const button = (text, attr, value, selected) =>
   `<button data-${attr}="${escapeText(value)}" ${selected == null ? "" : `aria-pressed="${selected}"`}>${escapeText(text)}</button>`
 const empty = message => `<div class="empty">${escapeText(message)}</div>`
-const loaded = new Map()
-async function unpack(name) {
-  if (!window[name]) {
-    await new Promise((resolve, reject) => {
-      const file = document.createElement("script")
-      file.src = name + ".js"
-      file.onload = resolve
-      file.onerror = () => reject(Error("数据加载失败，请刷新或检查本地数据文件。"))
-      document.head.append(file)
-    })
+function runWorker() {
+  const lookup = createLookup()
+  self.onmessage = async ({data}) => {
+    const {id} = data
+    try { self.postMessage({id, result: await lookup(data)}) }
+    catch (error) { self.postMessage({id, error: error.message}) }
   }
-  if (!window.DecompressionStream) throw Error("请使用支持解压缩的新版浏览器打开字表。")
-  const bytes = Uint8Array.from(atob(window[name]), c => c.charCodeAt(0))
-  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))
-  const text = await new Response(stream).text()
-  window[name] = null
-  return text.split("\n")
 }
-function load(name) {
-  if (!loaded.has(name)) loaded.set(name, unpack(name).catch(e => {
-    loaded.delete(name)
-    throw e
-  }))
+
+const loaded = new Map()
+function loadData(name, fileName = name) {
+  if (window[name]) return Promise.resolve()
+  if (!loaded.has(name)) {
+    const file = document.createElement("script")
+    file.src = fileName + ".js"
+    loaded.set(name, new Promise((resolve, reject) => {
+      file.onload = () => window[name] ? resolve() : reject(Error("字表内容不完整。"))
+      file.onerror = () => reject(Error("字表加载失败，请检查网络或本地文件。"))
+      document.head.append(file)
+    }).catch(error => {
+      loaded.delete(name)
+      throw error
+    }).finally(() => file.remove()))
+  }
   return loaded.get(name)
 }
+let worker, localLookup, requestId = 0
+const pending = new Map()
+function startWorker() {
+  let url
+  try {
+    url = URL.createObjectURL(new Blob([createLookup.toString(), "\n(", runWorker.toString(), ")()"], {type:"text/javascript"}))
+    worker = new Worker(url)
+    worker.onmessage = ({data}) => {
+      const job = pending.get(data.id)
+      pending.delete(data.id)
+      if (data.error) job.reject(Error(data.error))
+      else job.resolve(data.result)
+    }
+    worker.onerror = () => {
+      worker.terminate()
+      worker = null
+      localLookup = createLookup()
+      for (const job of pending.values()) job.resolve(localLookup(job.request))
+      pending.clear()
+    }
+  } catch {
+    localLookup = createLookup()
+  } finally {
+    if (url) URL.revokeObjectURL(url)
+  }
+}
+async function queryTable(name, options) {
+  await Promise.all([loadData("createLookup", "lookup"), loadData(name)])
+  if (!worker && !localLookup) startWorker()
+  const request = {id: ++requestId, name, ...options}
+  if (window[name]) {
+    request.encoded = window[name]
+    window[name] = null
+    loaded.set(name, Promise.resolve())
+  }
+  try {
+    if (localLookup) return await localLookup(request)
+    return await new Promise((resolve, reject) => {
+      pending.set(request.id, {resolve, reject, request})
+      worker.postMessage(request)
+    })
+  } catch (error) {
+    pending.delete(request.id)
+    loaded.delete(name)
+    throw error
+  }
+}
+
 let toastTimer
 async function copy(text) {
   const toast = document.querySelector(".toast")
@@ -46,15 +95,50 @@ async function copy(text) {
   toastTimer = setTimeout(() => { toast.hidden = true }, 1900)
 }
 
-// A character may be outside the BMP. Always split the first field by code point.
-let chars, current, selection = []
-const examples = [..."好明想国码丧墨"]
-$("examples").innerHTML = "试一试" + examples.map(c => button(c, "char", c)).join("")
-function lookup(query) {
+// Split the first field by code point, including characters outside the BMP.
+function parseChars(lines) {
+  return new Map(lines.map(line => {
+    const [head, ...values] = line.split("\t")
+    return [String.fromCodePoint(head.codePointAt(0)), [head.slice(-2), ...values]]
+  }))
+}
+let seed, tested, singles
+let chars, current, selection = [], choicePage = 0, splitVersion = 0
+const choiceSize = 24
+function setupPreview() {
+  if (seed) return
+  seed = parseChars(guidePreview.chars)
+  tested = new Map(Object.entries(guidePreview.verified))
+  singles = new Map(guidePreview.singles.map(line => line.split("\t").slice(0, 2)))
+  $("total").textContent = guidePreview.total.toLocaleString("zh-CN")
+  $("examples").innerHTML = "试一试" + [...guidePreview.examples].map(c => button(c, "char", c)).join("")
+  $("quick").innerHTML = "常查" + ["数据库","工具链","相似度","jqxx"].map(x => button(x,"code",x)).join("")
+}
+async function lookup(query) {
+  const version = ++splitVersion
   const q = query.trim() || "好"
   const byCode = /^[a-z]{2}$/i.test(q)
-  selection = byCode ? [...chars.keys()].filter(c => chars.get(c)[0] === q.toLowerCase())
-                     : [...new Set([...q].filter(c => !/\s/u.test(c)))]
+  const wanted = [...new Set([...q].filter(c => !/\s/u.test(c)))]
+  let result = seed
+  $("drawing").removeAttribute("aria-busy")
+  if (byCode || !wanted.every(c => seed.has(c))) {
+    $("drawing").setAttribute("aria-busy", "true")
+    $("choices").innerHTML = ""
+    $("drawing").innerHTML = empty("正在查询拆字表…")
+    try {
+      const lines = await queryTable("characters", {query:q})
+      if (version !== splitVersion) return
+      result = parseChars(lines)
+    } catch (error) {
+      if (version === splitVersion) $("drawing").innerHTML = empty(error.message) + retry("split")
+      return
+    } finally {
+      if (version === splitVersion) $("drawing").removeAttribute("aria-busy")
+    }
+  }
+  chars = result
+  selection = byCode ? [...chars.keys()] : wanted
+  choicePage = 0
   const first = selection.find(c => chars.has(c))
   if (!first) {
     $("choices").innerHTML = ""
@@ -63,15 +147,55 @@ function lookup(query) {
   }
   showChar(first)
 }
+function showChoices() {
+  const options = selection.filter(x => chars.has(x))
+  const missed = selection.filter(x => !chars.has(x))
+  const pages = Math.ceil(options.length / choiceSize)
+  const start = choicePage * choiceSize
+  const items = options.slice(start, start + choiceSize)
+  $("choices").innerHTML = (options.length > 1 ? items.map(x => button(x, "select", x, x === current)).join("") : "") +
+    (pages > 1 ? '<div class="more-choices"><button data-choice="-1" ' + (choicePage ? "" : "disabled") +
+      '>上一组</button> ' + (choicePage+1) + ' / ' + pages + ' <button data-choice="1" ' +
+      (choicePage+1 === pages ? "disabled" : "") + '>下一组</button></div>' : "") +
+    (missed.length ? '<span class="quiet">未收录　' + escapeText(missed.join(" ")) + '</span>' : "")
+}
+
+const keyboardRows = ["qwertyuiop", "asdfghjkl", "zxcvbnm"]
+function keyboard(makeKey) {
+  return keyboardRows.map(row => '<div class="maprow">' + [...row].map(makeKey).join("") + '</div>').join("")
+}
+let partKey = "n"
+function showParts(key, expanded = false) {
+  partKey = key
+  for (const btn of $("partKeys").querySelectorAll("button")) {
+    btn.setAttribute("aria-pressed", String(btn.dataset.part === key))
+  }
+  const list = guidePreview.parts[key]
+  const count = expanded ? list.length : 4
+  $("partLabel").textContent = key.toUpperCase() + " 键 · " + list.length + " 个部件"
+  $("partSamples").innerHTML = list.slice(0, count).map(([part, c]) =>
+    '<button data-char="' + escapeText(c) + '" aria-label="部件 ' + escapeText(part) + '，查看例字 ' + c +
+    '"><span>' + escapeText(part) + '</span>' + icon("arrow") + '<b>' + c + '</b></button>'
+  ).join("")
+  $("expandParts").hidden = list.length <= 4
+  $("expandParts").textContent = expanded ? "收起" : "展开全部"
+  $("expandParts").setAttribute("aria-expanded", String(expanded))
+}
+function setupParts() {
+  if ($("partKeys").childElementCount) return
+  $("partKeys").innerHTML = keyboard(key => {
+    const part = escapeText(guidePreview.parts[key][0][0])
+    return '<button data-part="' + key + '" aria-label="' + key + ' 键，' + part + '">' + key + '<b>' + part + '</b></button>'
+  })
+  showParts(partKey)
+}
+
 function showChar(c, index = 0) {
   current = c
   const [aux, start, end, ...sounds] = chars.get(c)
   const sp = sounds[index]?.slice(0, 2)
   const full = sp ? sp + aux : ""
-  const options = selection.filter(x => chars.has(x))
-  const missed = selection.filter(x => !chars.has(x))
-  $("choices").innerHTML = (options.length > 1 ? options.map(x => button(x, "select", x, x === c)).join("") : "") +
-    (missed.length ? `<span class="quiet">未收录　${escapeText(missed.join(" "))}</span>` : "")
+  showChoices()
   function part(root, i) {
     const complex = [...root].length > 1
     return `<div class="info"><div class="root ${complex ? "complex" : ""}"><span>${escapeText(root)}</span></div>
@@ -160,317 +284,88 @@ function showLesson() {
 }
 
 
-// Main scheme, emoji on, clean dictionary. Verified using librime.
-const tested = new Map([
-  ["cwm", ["错误码", 1]],
-  ["vtm", ["状态码", 1]],
-  ["sjk", ["数据库", 1]],
-  ["fwq", ["服务器", 1]],
-  ["jqr", ["机器人", 1]],
-  ["urf", ["输入法", 1]],
-  ["bmi", ["编程", 1]],
-  ["xmi", ["线程", 1]],
-  ["vnt", ["智能体", 1]],
-  ["wjm", ["文件名", 1]],
-  ["ysb", ["压缩包", 1]],
-  ["jrx", ["兼容性", 1]],
-  ["cdl", ["菜单栏", 1]],
-  ["bbh", ["版本号", 1]],
-  ["dpj", ["单片机", 1]],
-  ["kib", ["课程表", 1]],
-  ["byl", ["保研率", 1]],
-  ["fltl", ["分类讨论", 1]],
-  ["gjl", ["工具链", 2]],
-  ["xlh", ["小狼毫", 2]],
-  ["gjt", ["工具条", 2]],
-  ["cyy", ["C语言", 1]],
-  ["dxi", ["多线程", 1]],
-  ["uji", ["时间戳", 1]],
-  ["sju", ["随机数", 1]],
-  ["hdy", ["宏定义", 1]],
-  ["pyl", ["偏移量", 1]],
-  ["kvm", ["扩展名", 1]],
-  ["pvb", ["配置表", 1]],
-  ["wjs", ["文件锁", 1]],
-  ["jzq", ["加载器", 1]],
-  ["kwj", ["库文件", 1]],
-  ["gjb", ["工具包", 1]],
-  ["glq", ["管理器", 1]],
-  ["fwd", ["服务端", 1]],
-  ["wqx", ["无权限", 1]],
-  ["jgh", ["结构化", 1]],
-  ["rly", ["软路由", 1]],
-  ["hlw", ["互联网", 1]],
-  ["mmx", ["密码学", 1]],
-  ["avb", ["安装包", 1]],
-  ["xbb", ["新版本", 1]],
-  ["cub", ["测试版", 1]],
-  ["cbl", ["侧边栏", 1]],
-  ["dxx", ["大小写", 1]],
-  ["xgi", ["修改成", 1]],
-  ["bdh", ["本地化", 1]],
-  ["vhi", ["转换成", 1]],
-  ["vhq", ["转换器", 1]],
-  ["tuc", ["提示词", 1]],
-  ["dmx", ["大模型", 1]],
-  ["lit", ["流程图", 1]],
-  ["nct", ["内存条", 1]],
-  ["cik", ["存储卡", 1]],
-  ["drq", ["电容器", 1]],
-  ["ffk", ["负反馈", 1]],
-  ["iux", ["传输线", 1]],
-  ["xpz", ["芯片组", 1]],
-  ["ldi", ["锂电池", 1]],
-  ["kvq", ["控制器", 1]],
-  ["idb", ["充电宝", 1]],
-  ["xlo", ["向量", 1]],
-  ["hzb", ["横坐标", 1]],
-  ["zzb", ["纵坐标", 1]],
-  ["jzb", ["极坐标", 1]],
-  ["jst", ["计算题", 1]],
-  ["cut", ["测试题", 1]],
-  ["xyw", ["校园网", 1]],
-  ["yjs", ["研究所", 1]],
-  ["iwx", ["查文献", 1]],
-  ["bbu", ["并不是", 1]],
-  ["uju", ["实际上", 1]],
-  ["jbu", ["基本上", 1]],
-  ["bmy", ["并没有", 1]],
-  ["bwd", ["不稳定", 1]],
-  ["gzl", ["工作量", 1]],
-  ["gzr", ["工作日", 1]],
-  ["gsw", ["告诉我", 1]],
-  ["kdh", ["肯定会", 1]],
-  ["yje", ["也就是", 1]],
-  ["dxz", ["到现在", 1]],
-  ["hix", ["会出现", 1]],
-  ["nky", ["你可以", 1]],
-  ["vbf", ["这部分", 1]],
-  ["jdd", ["简单的", 1]],
-  ["dvl", ["到这里", 1]],
-  ["rgy", ["如果有", 1]],
-  ["bqy", ["标签页", 2]],
-  ["guh", ["格式化", 2]],
-  ["dmt", ["多模态", 2]],
-  ["ujv", ["十进制", 2]],
-  ["ujx", ["时间线", 2]],
-  ["xxl", ["信息量", 2]],
-  ["jld", ["交流电", 2]],
-  ["hlu", ["行列式", 2]],
-  ["zbx", ["坐标系", 2]],
-  ["zbv", ["坐标轴", 2]],
-  ["yju", ["研究生", 2]],
-  ["xkh", ["小括号", 2]],
-  ["ujd", ["时间点", 2]],
-  ["xxm", ["新项目", 1]],
-  ["vck", ["主仓库", 1]],
-  ["cbb", ["此版本", 1]],
-  ["fhi", ["符号串", 1]],
-  ["iwb", ["纯文本", 1]],
-  ["fwu", ["服务商", 1]],
-  ["vuk", ["知识库", 1]],
-  ["vhw", ["转换为", 1]],
-  ["gjh", ["国际化", 1]],
-  ["kux", ["可实现", 1]],
-  ["dpm", ["大屏幕", 1]],
-  ["tyy", ["投影仪", 1]],
-  ["tuy", ["提示音", 1]],
-  ["jsd", ["加速度", 1]],
-  ["xsd", ["相似度", 1]],
-  ["xud", ["小数点", 1]],
-  ["wjf", ["微积分", 1]],
-  ["jsi", ["计算出", 1]],
-  ["yth", ["研讨会", 1]],
-  ["uqb", ["申请表", 1]],
-  ["ysh", ["有时候", 1]],
-  ["ybs", ["也不是", 1]],
-  ["hxy", ["还需要", 1]],
-  ["hmy", ["还没有", 1]],
-  ["ygh", ["应该会", 1]],
-  ["cky", ["才可以", 1]],
-  ["bcz", ["不存在", 1]],
-  ["bny", ["不能用", 1]],
-  ["grh", ["该如何", 1]],
-  ["gvg", ["更直观", 1]],
-  ["gwd", ["更稳定", 1]],
-  ["ijd", ["常见的", 1]],
-  ["xru", ["显然是", 1]],
-  ["hmq", ["很明确", 1]],
-  ["hfz", ["很复杂", 1]],
-  ["gju", ["估计是", 1]],
-  ["zij", ["最常见", 1]],
-  ["hsj", ["花时间", 1]],
-  ["xqi", ["想清楚", 1]],
-  ["gzu", ["工作室", 1]],
-  ["glc", ["管理层", 1]],
-  ["fuz", ["发生在", 1]],
-  ["gxl", ["更新了", 2]],
-  ["kkd", ["可靠的", 2]],
-  ["btd", ["不同的", 2]],
-  ["gxy", ["更需要", 2]],
-  ["vql", ["准确率", 2]],
-  ["gzm", ["该怎么", 2]],
-  ["zyy", ["作用域", 2]],
-  ["yux", ["要实现", 2]],
-  ["yuj", ["右上角", 2]],
-  ["jtj", ["据统计", 2]],
-  ["ujn", ["时间内", 2]],
-  ["bju", ["不就是", 2]],
-  ["jqxx", ["机器学习", 2]],
-  ["udxx", ["深度学习", 2]],
-  ["xxdu", ["线性代数", 2]],
-  ["jkwd", ["接口文档", 2]],
-  ["kxjf", ["科学计数法", 2]],
-  ["sh", ["丧", 1]],
-  ["sht", ["死胡同", 1]],
-  ["hc", ["好", 1]],
-  ["hcn", ["好彩年", 1]],
-  ["dyjj", ["东一句西一句", 1]],
-])
-
-
-const fallback = new Map([
-  ["fwq", ["狒", "fwqf/"]],
-  ["jqr", ["僦", "jqry/"]],
-  ["urf", ["拴", "urfw/"]],
-  ["bmi", ["蝙", "bmic/"]],
-  ["xmi", ["蚬", "xmij/"]],
-  ["wjm", ["椀", "wjmv/"]],
-  ["ysb", ["痈", "ysby/"]],
-  ["jrx", ["鄄", "jrxe/"]],
-  ["cyy", ["皴", "cyyp/"]],
-  ["uji", ["蟮", "ujik/"]],
-  ["sju", ["馓", "sjuw/"]],
-  ["hdy", ["醢", "hdym/"]],
-  ["kvm", ["櫆", "kvmd/"]],
-  ["wjs", ["绾", "wjsl/"]],
-  ["gjb", ["疳", "gjbg/"]],
-  ["glq", ["犷", "glqg/"]],
-  ["fwd", ["沸", "fwdf/"]],
-  ["hlw", ["璜", "hlwb/"]],
-  ["mmx", ["愐", "mmxm/"]],
-  ["bdh", ["稗", "bdhu/"]],
-  ["vhi", ["蟑", "vhiu/"]],
-  ["vhq", ["獐", "vhqu/"]],
-  ["tuc", ["荼", "tucm/"]],
-  ["dmx", ["惦", "dmxv/"]],
-  ["lit", ["坜", "litl/"]],
-  ["nct", ["垴", "nctx/"]],
-  ["cik", ["呲", "cikb/"]],
-  ["ffk", ["吩", "ffkf/"]],
-  ["iux", ["怵", "iuxu/"]],
-  ["xpz", ["邂", "xpzn/"]],
-  ["idb", ["瘥", "idbg/"]],
-  ["hzb", ["瘊", "hzbu/"]],
-  ["jst", ["坰", "jstk/"]],
-  ["xyw", ["珣", "xywo/"]],
-  ["yjs", ["罨", "yjsd/"]],
-  ["bbu", ["豳", "bbuu/"]],
-  ["uju", ["嶦", "ujuk/"]],
-  ["jbu", ["馑", "jbuw/"]],
-  ["bmy", ["鳊", "bmyc/"]],
-  ["bwd", ["𬇙", "bwdb/"]],
-  ["gzl", ["耇", "gzlj/"]],
-  ["gzr", ["佝", "gzrj/"]],
-  ["gsw", ["珙", "gswg/"]],
-  ["kdh", ["炌", "kdhj/"]],
-  ["xxm", ["柙", "xxmj/"]],
-  ["vck", ["啁", "vckk/"]],
-  ["fhi", ["蚄", "fhif/"]],
-  ["vuk", ["嘱", "vuky/"]],
-  ["vhw", ["璋", "vhwu/"]],
-  ["gjh", ["秆", "gjhg/"]],
-  ["kux", ["喾", "kuxk/"]],
-  ["dpm", ["楪", "dpmm/"]],
-  ["tyy", ["鲀", "tyyt/"]],
-  ["tuy", ["酴", "tuym/"]],
-  ["jsd", ["泂", "jsdk/"]],
-  ["xsd", ["夐", "xsdw/"]],
-  ["xud", ["溆", "xudy/"]],
-  ["wjf", ["挽", "wjfe/"]],
-  ["yth", ["爚", "ythc/"]],
-  ["ysh", ["㶲", "yshy/"]],
-  ["ybs", ["𬘡", "ybsy/"]],
-  ["bcz", ["孢", "bczb/"]],
-  ["bny", ["鳔", "bnyu/"]],
-  ["grh", ["爟", "grhv/"]],
-  ["gvg", ["庋", "gvgv/"]],
-  ["ijd", ["浐", "ijdi/"]],
-  ["xru", ["碹", "xrud/"]],
-  ["gju", ["矸", "gjug/"]],
-  ["zij", ["镃", "zijy/"]],
-  ["hsj", ["𫟹", "hsjg/"]],
-  ["xqi", ["䗛", "xqio/"]],
-  ["gzu", ["岣", "gzuj/"]],
-  ["fuz", ["跗", "fuzc/"]],
-])
-
-// Search the fixed table. Only a tested route gets an actual selection key.
-let rows, filter = "featured", page = 0, matches = [], term = "", debounce
+// Only a verified route gets an actual selection key.
+const retry = view => '<button class="retry solid" data-retry="' + view + '">重新加载</button>'
+let filter = "featured", page = 0, term = "", debounce, searchVersion = 0
 const pageSize = 18
 const filters = [["featured","常用"],["all","全部"],["1","一码"],["2","二码"],["3","三码"],["4","四码"],["5","五码"]]
-$("quick").innerHTML = "常查" + ["数据库","工具链","相似度","jqxx"].map(x => button(x,"code",x)).join("")
 function keymap() {
-  const keys = new Map(rows.slice(0, 26).map(([k, words]) => [k, words[0]]))
-  return ["qwertyuiop","asdfghjkl","zxcvbnm"].map(row =>
-    `<div class="maprow">${[...row].map(k => `<button data-code="${k}">${k}<b>${escapeText(keys.get(k))}</b></button>`).join("")}</div>`
-  ).join("")
+  return keyboard(k => `<button data-code="${k}">${k}<b>${escapeText(singles.get(k))}</b></button>`)
 }
-function search() {
-  if (!rows) return
+async function search(nextPage = 0, scroll = false) {
   clearTimeout(debounce)
-  page = 0
+  const version = ++searchVersion
   term = $("keyword").value.trim().toLowerCase()
   if (term && filter === "featured") filter = "all"
   $("filters").innerHTML = filters.map(([v,t]) => button(t,"filter",v,filter === v)).join("")
   $("keymap").innerHTML = !term && (filter === "1" || filter === "featured") ? keymap() : ""
-  const exact = [], prefix = [], other = []
-  const codeQuery = /^[a-z]/.test(term)
-  for (const row of rows) {
-    const [k, words, plain] = row
-    if (filter === "featured" ? !tested.has(k) : filter !== "all" && Number(filter) !== k.length) continue
-    if (!term) {
-      exact.push(row)
-    } else if (k === term || words.some(x => x.toLowerCase() === term)) {
-      exact.push(row)
-    } else if ((codeQuery && k.startsWith(term)) || plain.startsWith(term) || plain.includes("\t" + term)) {
-      prefix.push(row)
-    } else if (plain.includes(term)) {
-      other.push(row)
+  const offset = nextPage * pageSize
+  const preview = !term && (filter === "featured" ? guidePreview.featured : filter === "1" ? guidePreview.singles : null)
+  if (preview) {
+    page = nextPage
+    display(preview.slice(offset, offset + pageSize), preview.length)
+    if (scroll) $("results").scrollIntoView({block:"start"})
+    return
+  }
+  $("results").setAttribute("aria-busy", "true")
+  $("paging").innerHTML = ""
+  // A cold network request can take seconds. Show verified hits right away,
+  // and label the preview until the complete, ranked page arrives.
+  const loading = setTimeout(() => {
+    if (version !== searchVersion) return
+    const quick = term ? [...guidePreview.singles, ...guidePreview.featured].filter(line => {
+      const fields = line.toLowerCase().split("\t")
+      return (filter === "all" || fields[0].length === Number(filter)) && fields.includes(term)
+    }) : []
+    if (quick.length) display(quick.slice(0, pageSize), quick.length, true)
+    else $("results").innerHTML = empty("正在查询固定字词表…")
+  }, 80)
+  try {
+    const result = await queryTable("shortcuts", {query:term, scope:filter, offset, limit:pageSize})
+    if (version !== searchVersion) return
+    page = nextPage
+    display(result.lines, result.count)
+    if (scroll) {
+      $("results").scrollIntoView({block:"start"})
     }
+  } catch (error) {
+    if (version !== searchVersion) return
+    $("results").removeAttribute("aria-busy")
+    $("results").innerHTML = empty(error.message) + retry("codes")
+  } finally {
+    clearTimeout(loading)
   }
-  if (filter === "featured") {
-    const order = new Map([...tested.keys()].map((k,i) => [k,i]))
-    exact.sort((a,b) => order.get(a[0]) - order.get(b[0]))
-  }
-  matches = exact.concat(prefix,other)
-  display()
 }
-function display() {
-  const max = Math.ceil(matches.length/pageSize)
-  const count = matches.length.toLocaleString("zh-CN")
-  const start = page * pageSize
-  const title = filter === "featured" ? "常用示例" : "匹配结果"
-  const results = matches.slice(start, start+pageSize).map(([k, words]) => {
+function display(lines, total, partial = false) {
+  if (!partial) $("results").removeAttribute("aria-busy")
+  const max = Math.ceil(total/pageSize)
+  const count = total.toLocaleString("zh-CN")
+  const title = partial ? "常用预览，正在查询全表" : filter === "featured" ? "常用示例" : "匹配结果"
+  const results = lines.map(line => {
+    const [k, ...words] = line.split("\t")
     const proof = tested.get(k)
-    const alt = fallback.get(k)
+    const alt = proof?.[2] ? proof.slice(2) : null
     const list = words.map(word => {
       const hit = (term && word.toLowerCase().includes(term)) || (!term && proof?.[0] === word)
       return `<button class="word${hit ? " hit" : ""}" data-char="${escapeText(word)}" title="查看拆字">${escapeText(word)}</button>`
     }).join("")
     const selected = proof ? `${escapeText(proof[0])} <kbd>${proof[1] === 1 ? "空格" : ";"}</kbd>` : "—"
     return `<tr><td><button data-copy="${escapeText(k)}" title="复制编码"><code>${escapeText(k)}</code>${icon("copy")}</button></td>
-      <td>${list}</td><td>${selected}${alt ? `<small class="alt">${alt[0]} <code>${alt[1]}</code> 空格</small>` : ""}</td></tr>`
+      <td>${list}</td><td>${selected}${alt ? `<small class="alt">${escapeText(alt[0])} <code>${escapeText(alt[1])}</code> 空格</small>` : ""}</td></tr>`
   }).join("")
   $("results").innerHTML = results ? `<div class="tools"><strong>${title} · ${count} 组</strong><span>点编码复制，点字词看拆法</span></div>
     <div class="table"><table><thead><tr><th>编码</th><th>固定表顺序</th><th>实测上屏</th></tr></thead>
     <tbody>${results}</tbody></table></div>` : empty("当前范围没有匹配项。请换一个字词、编码或筛选条件。")
-  $("paging").innerHTML = max > 1 ?
+  $("paging").innerHTML = !partial && max > 1 ?
     `<button data-page="-1" ${!page ? "disabled" : ""}>上一页</button>${page+1} / ${max}<button data-page="1" ${page+1 >= max ? "disabled" : ""}>下一页</button>` : ""
 }
-let routeVersion = 0
+let navigation = 0
 async function route() {
-  const version = ++routeVersion
+  const version = ++navigation
+  clearTimeout(debounce)
+  ++splitVersion
+  ++searchVersion
+  $("results").removeAttribute("aria-busy")
   const view = ["tips", "codes"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "split"
   document.querySelectorAll("main > section").forEach(el => { el.hidden = el.id !== view })
   for (const link of document.querySelectorAll("nav a")) {
@@ -479,32 +374,24 @@ async function route() {
       document.title = link.textContent + " · 雑䁿"
     } else link.removeAttribute("aria-current")
   }
-  window.scrollTo(0,0)
+  if (version > 1) window.scrollTo(0,0)
   if (view === "tips") return showLesson()
-  try {
-    if (view === "split") {
-      if (!chars) {
-        const data = await load("characters")
-        chars = new Map(data.map(line => {
-          const [head, ...values] = line.split("\t")
-          return [[...head][0], [head.slice(-2), ...values]]
-        }))
-      }
-      if (version === routeVersion) lookup($("character").value)
-    } else {
-      if (!rows) {
-        $("results").innerHTML = empty("正在加载固定字词表…")
-        const data = await load("shortcuts")
-        rows = data.map(line => {
-          const [key, ...words] = line.split("\t")
-          return [key, words, words.join("\t").toLowerCase()]
-        })
-      }
-      if (version === routeVersion) search()
+  if (!seed) {
+    try {
+      await loadData("guidePreview", "preview")
+      if (version !== navigation) return
+      setupPreview()
+    } catch (error) {
+      if (version !== navigation) return
+      $("drawing").removeAttribute("aria-busy")
+      $(view === "split" ? "drawing" : "results").innerHTML = empty(error.message) + retry(view)
+      return
     }
-  } catch (error) {
-    $(view === "split" ? "drawing" : "results").innerHTML = empty(error.message)
   }
+  if (view === "split") {
+    setupParts()
+    lookup($("character").value)
+  } else search()
 }
 function go(view) {
   if (location.hash === "#" + view || (!location.hash && view === "split")) route()
@@ -514,7 +401,13 @@ document.addEventListener("click", e => {
   const btn = e.target.closest("button")
   if (!btn) return
   const data = btn.dataset
-  if ("char" in data) {
+  if ("retry" in data) go(data.retry)
+  else if ("part" in data) showParts(data.part)
+  else if (btn.id === "expandParts") showParts(partKey, btn.getAttribute("aria-expanded") !== "true")
+  else if ("choice" in data) {
+    choicePage += Number(data.choice)
+    showChar(selection.filter(x => chars.has(x))[choicePage * choiceSize])
+  } else if ("char" in data) {
     $("character").value = data.char
     go("split")
   } else if ("code" in data) {
@@ -529,9 +422,7 @@ document.addEventListener("click", e => {
     if (filter === "featured") $("keyword").value = ""
     search()
   } else if ("page" in data) {
-    page += Number(data.page)
-    display()
-    $("results").scrollIntoView({block:"start"})
+    search(page + Number(data.page), true)
   } else if ("topic" in data || "prev" in data || "next" in data) {
     if ("topic" in data) { topic = Number(data.topic); step = 0 }
     else step = "prev" in data ? Math.max(0,step-1) : (step+1)%lessons[topic][2].length
@@ -539,12 +430,13 @@ document.addEventListener("click", e => {
     $("topics").children[topic].scrollIntoView({block:"nearest",inline:"nearest"})
   }
 })
-$("splitForm").onsubmit = e => { e.preventDefault(); if (chars) lookup($("character").value) }
-$("character").onsearch = () => { if (chars) lookup($("character").value) }
-$("codeForm").onsubmit = e => { e.preventDefault(); search() }
+$("splitForm").onsubmit = e => { e.preventDefault(); if (seed) lookup($("character").value) }
+$("character").onsearch = () => { if (seed) lookup($("character").value) }
+$("codeForm").onsubmit = e => { e.preventDefault(); if (seed) search() }
 $("keyword").oninput = e => {
   clearTimeout(debounce)
-  if (!e.isComposing) debounce = setTimeout(search, 140)
+  ++searchVersion
+  if (seed && !e.isComposing) debounce = setTimeout(search, 90)
 }
 window.addEventListener("hashchange",route)
 route()

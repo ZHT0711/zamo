@@ -1,0 +1,165 @@
+code	word	selection	alternative	input
+cwm	错误码	1
+vtm	状态码	1
+sjk	数据库	1
+fwq	服务器	1	狒	fwqf/
+jqr	机器人	1	僦	jqry/
+urf	输入法	1	拴	urfw/
+bmi	编程	1	蝙	bmic/
+xmi	线程	1	蚬	xmij/
+vnt	智能体	1
+wjm	文件名	1	椀	wjmv/
+ysb	压缩包	1	痈	ysby/
+jrx	兼容性	1	鄄	jrxe/
+cdl	菜单栏	1
+bbh	版本号	1
+dpj	单片机	1
+kib	课程表	1
+byl	保研率	1
+fltl	分类讨论	1
+gjl	工具链	2
+xlh	小狼毫	2
+gjt	工具条	2
+cyy	C语言	1	皴	cyyp/
+dxi	多线程	1
+uji	时间戳	1	蟮	ujik/
+sju	随机数	1	馓	sjuw/
+hdy	宏定义	1	醢	hdym/
+pyl	偏移量	1
+kvm	扩展名	1	櫆	kvmd/
+pvb	配置表	1
+wjs	文件锁	1	绾	wjsl/
+jzq	加载器	1
+kwj	库文件	1
+gjb	工具包	1	疳	gjbg/
+glq	管理器	1	犷	glqg/
+fwd	服务端	1	沸	fwdf/
+wqx	无权限	1
+jgh	结构化	1
+rly	软路由	1
+hlw	互联网	1	璜	hlwb/
+mmx	密码学	1	愐	mmxm/
+avb	安装包	1
+xbb	新版本	1
+cub	测试版	1
+cbl	侧边栏	1
+dxx	大小写	1
+xgi	修改成	1
+bdh	本地化	1	稗	bdhu/
+vhi	转换成	1	蟑	vhiu/
+vhq	转换器	1	獐	vhqu/
+tuc	提示词	1	荼	tucm/
+dmx	大模型	1	惦	dmxv/
+lit	流程图	1	坜	litl/
+nct	内存条	1	垴	nctx/
+cik	存储卡	1	呲	cikb/
+drq	电容器	1
+ffk	负反馈	1	吩	ffkf/
+iux	传输线	1	怵	iuxu/
+xpz	芯片组	1	邂	xpzn/
+ldi	锂电池	1
+kvq	控制器	1
+idb	充电宝	1	瘥	idbg/
+xlo	向量	1
+hzb	横坐标	1	瘊	hzbu/
+zzb	纵坐标	1
+jzb	极坐标	1
+jst	计算题	1	坰	jstk/
+cut	测试题	1
+xyw	校园网	1	珣	xywo/
+yjs	研究所	1	罨	yjsd/
+iwx	查文献	1
+bbu	并不是	1	豳	bbuu/
+uju	实际上	1	嶦	ujuk/
+jbu	基本上	1	馑	jbuw/
+bmy	并没有	1	鳊	bmyc/
+bwd	不稳定	1	𬇙	bwdb/
+gzl	工作量	1	耇	gzlj/
+gzr	工作日	1	佝	gzrj/
+gsw	告诉我	1	珙	gswg/
+kdh	肯定会	1	炌	kdhj/
+yje	也就是	1
+dxz	到现在	1
+hix	会出现	1
+nky	你可以	1
+vbf	这部分	1
+jdd	简单的	1
+dvl	到这里	1
+rgy	如果有	1
+bqy	标签页	2
+guh	格式化	2
+dmt	多模态	2
+ujv	十进制	2
+ujx	时间线	2
+xxl	信息量	2
+jld	交流电	2
+hlu	行列式	2
+zbx	坐标系	2
+zbv	坐标轴	2
+yju	研究生	2
+xkh	小括号	2
+ujd	时间点	2
+xxm	新项目	1	柙	xxmj/
+vck	主仓库	1	啁	vckk/
+cbb	此版本	1
+fhi	符号串	1	蚄	fhif/
+iwb	纯文本	1
+fwu	服务商	1
+vuk	知识库	1	嘱	vuky/
+vhw	转换为	1	璋	vhwu/
+gjh	国际化	1	秆	gjhg/
+kux	可实现	1	喾	kuxk/
+dpm	大屏幕	1	楪	dpmm/
+tyy	投影仪	1	鲀	tyyt/
+tuy	提示音	1	酴	tuym/
+jsd	加速度	1	泂	jsdk/
+xsd	相似度	1	夐	xsdw/
+xud	小数点	1	溆	xudy/
+wjf	微积分	1	挽	wjfe/
+jsi	计算出	1
+yth	研讨会	1	爚	ythc/
+uqb	申请表	1
+ysh	有时候	1	㶲	yshy/
+ybs	也不是	1	𬘡	ybsy/
+hxy	还需要	1
+hmy	还没有	1
+ygh	应该会	1
+cky	才可以	1
+bcz	不存在	1	孢	bczb/
+bny	不能用	1	鳔	bnyu/
+grh	该如何	1	爟	grhv/
+gvg	更直观	1	庋	gvgv/
+gwd	更稳定	1
+ijd	常见的	1	浐	ijdi/
+xru	显然是	1	碹	xrud/
+hmq	很明确	1
+hfz	很复杂	1
+gju	估计是	1	矸	gjug/
+zij	最常见	1	镃	zijy/
+hsj	花时间	1	𫟹	hsjg/
+xqi	想清楚	1	䗛	xqio/
+gzu	工作室	1	岣	gzuj/
+glc	管理层	1
+fuz	发生在	1	跗	fuzc/
+gxl	更新了	2
+kkd	可靠的	2
+btd	不同的	2
+gxy	更需要	2
+vql	准确率	2
+gzm	该怎么	2
+zyy	作用域	2
+yux	要实现	2
+yuj	右上角	2
+jtj	据统计	2
+ujn	时间内	2
+bju	不就是	2
+jqxx	机器学习	2
+udxx	深度学习	2
+xxdu	线性代数	2
+jkwd	接口文档	2
+kxjf	科学计数法	2
+sh	丧	1
+sht	死胡同	1
+hc	好	1
+hcn	好彩年	1
+dyjj	东一句西一句	1

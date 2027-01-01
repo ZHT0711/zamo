@@ -2,7 +2,11 @@
 
 [墨奇拆字](https://zht0711.github.io/zamo/#split) · [方案小巧思](https://zht0711.github.io/zamo/#tips) · [简码速查](https://zht0711.github.io/zamo/#codes)
 
-页面只读取仓库内的静态文件，查询和练习留在当前浏览器。用近期版本的 Chrome、Edge、Safari 或 Firefox 打开 `docs/index.html` 即可使用。拆字和速查分别加载压缩字表。页面使用浏览器的 `DecompressionStream` 解压，无第三方脚本、远程字体或后台查询。
+页面只读取仓库内的静态文件，查询和练习留在当前浏览器。用近期版本的 Chrome、Edge、Safari 或 Firefox 打开 `docs/index.html` 即可使用。打开拆字页或简码页时，只读取例字、键位、一码和常用简码预览。直接打开「方案小巧思」也无需预览文件。查其他汉字、用两位辅码反查或检索完整简码表时，浏览器才加载对应压缩字表。「常用预览」只展示已收录的精确匹配，查询结束后以完整结果为准。
+
+部件键盘上每键标一个代表部件。点键可展开该键全部部件，点部件旁的例字查看首末取码。同一部件可在不同字形中出现，键位按拆分表实际记录归组。按两位辅码反查时，每组最多展示 24 个字。
+
+页面通过 Web Worker 在后台解压和检索。浏览器禁用 Worker 时使用主线程。解压使用浏览器的 `DecompressionStream` 解压，无第三方脚本、远程字体或后台查询。
 
 ## 数据与署名
 
@@ -19,4 +23,12 @@ python -X utf8 tools/guide.py
 python -X utf8 tools/guide.py --offline ../zamo-guide.html
 ```
 
-修改拆分、读音或固定词表后重新生成并核对两个索引。词库自动同步与网页快照分别维护。实测示例在 `docs/app.js` 的 `tested` 中，调整简码或选词规则时需要用主方案重新测试相关按键。只将网页文件放在 `docs/` 下，安装配方无需打包本页。
+修改拆分、读音或固定词表后，重新生成 docs 下的 characters.js、shortcuts.js 和 preview.js。词库自动同步与网页快照分别维护。实测示例保存在 [verified.tsv](verified.tsv)，第三列的 1 表示空格，2 表示分号，末两列可记录让位单字和完整打法。调整简码或选词规则时，需要用主方案重新测试相关按键。生成器只检查字词是否仍在对应编码下。
+
+使用 Node.js 20 或更新版本运行以下测试，检查预览体积、所有键位及例字、反查顺序、简码搜索和出错重试。
+
+~~~sh
+node --test tools/guide.test.cjs
+~~~
+
+只将网页文件放在 `docs/` 下，安装配方无需打包本页。
