@@ -31,20 +31,12 @@ function Top.fini(env)
    env.memo = nil
 end
 
-function Top.func(t_input, env)
-   -- 以下情況不過濾：
-   -- 1. 用戶選擇全集
-   -- 2. charset 詞典未加載成功
-   -- 3. 部分反查情況
-   -- 4. 使用 U 輸入 Unicode 碼
-   local extended_charset = env.engine.context:get_option("extended_charset")
-   if extended_charset or env.charset == nil or moran.is_reverse_lookup(env) or Top.IsUnicodeInput(env) then
-      for cand in t_input:iter() do
-         yield(cand)
-      end
-      return
-   end
+function Top.tags_match(seg, env)
+   return env.charset ~= nil and not env.engine.context:get_option("extended_charset")
+      and not seg:has_tag("unicode") and not moran.segment_is_reverse_lookup(seg)
+end
 
+function Top.func(t_input, env)
    -- 根據選項計算用戶需要的字集（cs）
    for cand in t_input:iter() do
       if Top.InCharset(env, cand.text, env.exclude_charset) then
@@ -88,14 +80,6 @@ function Top.CodepointInCharset(env, codepoint)
    end
    ring_cache.put(MEMO, codepoint, res)
    return res
-end
-
-function Top.IsUnicodeInput(env)
-   local seg = env.engine.context.composition:back()
-   if not seg then
-      return false
-   end
-   return seg:has_tag("unicode")
 end
 
 return Top

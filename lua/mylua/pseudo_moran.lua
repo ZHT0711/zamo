@@ -1,7 +1,7 @@
 -- Moran Translator (for Express Editor)
 -- Copyright (c) 2023, 2024, 2025, 2026 ksqsf
 --
--- Ver: 0.12.2
+-- Ver: 0.12.4 (Zamo)
 -- 2026-10-17: 將按鍵期間隨機完整 GC 改為小步回收；處理模型空候選。
 --
 -- This file is part of Project Moran
@@ -92,6 +92,14 @@ local kWord = 2
 local short_code_cache_size = 512
 local no_short_codes = {}
 
+local function mark_fixed(env, cand, is_char)
+    if not is_char then
+        cand.comment = env.quick_code_indicator
+    elseif env.char_indicator then
+        cand.comment = env.char_indicator
+    end
+end
+
 -- 直接串流固定候選：只暫存被 inject_prioritize 延後的候選，避免
 -- 首個 smart 候選出現時再建立完整 fixed_cands 副本。
 local function emit_injections(env, translation, fixed_cands, is_sentence_making, emit)
@@ -99,16 +107,12 @@ local function emit_injections(env, translation, fixed_cands, is_sentence_making
     local inject_chars = env.inject_fixed_chars
     local inject_words = env.inject_fixed_words and not is_sentence_making
     local prioritize = env.inject_prioritize
-    local indicator = env.quick_code_indicator
-    local skip_char_comment = env.quick_code_indicator_skip_chars
 
     local function visit(cand)
         local len = utf8.len(cand.text)
         local char = len == 1
         if (char and inject_chars) or (len > 2 and inject_words) then
-            if not char or not skip_char_comment then
-                cand:get_genuine().comment = indicator
-            end
+            mark_fixed(env, cand:get_genuine(), char)
             local defer = (char and prioritize == kWord)
                 or (not char and prioritize == kChar)
             if defer then
@@ -178,7 +182,16 @@ function top.init(env)
 
     -- quick_code_hint 開啓時出簡讓全不應該輸出 comment，簡碼會由 quick_code_hint 輸出。
     env.enable_quick_code_hint = env.engine.schema.config:get_bool("moran/enable_quick_code_hint") or false
-    env.quick_code_indicator_skip_chars = env.engine.schema.config:get_bool("moran/quick_code_indicator_skip_chars") or false
+    env.char_indicator = env.quick_code_indicator
+    if moran.get_config_bool(env, "moran/quick_code_indicator_skip_chars", false) then
+        -- 隱藏提示符時仍讓單字參與重排。
+        env.char_indicator = env.name_space == "with_reorder" and "`f" or nil
+    end
+
+    local delimiters = env.engine.schema.config:get_string("speller/delimiter") or " '"
+    if delimiters ~= "" then
+        env.leading_delimiters = "^[" .. delimiters:gsub("(%W)", "%%%1") .. "]+"
+    end
 
     -- disable_sentence_candidates_upto
     env.disable_sentence_candidates_upto = env.engine.schema.config:get_int("moran/disable_sentence_candidates_upto") or 0
@@ -245,13 +258,8 @@ local function collect_pending(env)
 end
 
 local function output_from_fixed(env, cand, is_sentence_making, len, output)
-    if len == 1 then
-        if not env.quick_code_indicator_skip_chars then
-            cand.comment = env.quick_code_indicator
-        end
-        output(cand)
-    elseif not is_sentence_making or len == 2 then
-        cand.comment = env.quick_code_indicator
+    if not is_sentence_making or len <= 2 then
+        mark_fixed(env, cand, len == 1)
         output(cand)
     end
 end
@@ -273,7 +281,10 @@ local function transform_aux_comment(cand)
     return cand
 end
 
-function top.func(input, seg, env)
+function top.func(raw_input, seg, env)
+    -- 在音節分隔符前選字時，下一段可能以一個或多個分隔符開頭。
+    local input = env.leading_delimiters and raw_input:gsub(env.leading_delimiters, "") or raw_input
+    if input == "" then return end
     if env.gc_step_interval then
         if env.gc_pending then collect_pending(env) end
         env.gc_remaining = env.gc_remaining - 1
@@ -285,7 +296,6 @@ function top.func(input, seg, env)
 
     local input_len = utf8.len(input)
     local context = env.engine.context
-    local indicator = env.quick_code_indicator
     local suppress_smart = env.disable_sentence_candidates_upto >= input_len
 
     local is_sentence_making = context.input ~= input
@@ -296,8 +306,21 @@ function top.func(input, seg, env)
     local inject_pending = false
     local output_count = 0
 
+    -- 子翻譯器按去掉分隔符後的輸入計算終點。換回原始字節位置，
+    -- 只補回已剝離的前綴，避免部分選詞時吞掉後面的音節。
+    local offset = #raw_input - #input
+    local emit = yield
+    if offset > 0 then
+        local seg_start, seg_end = seg._start, seg._end
+        emit = function(cand)
+            cand._start = seg_start
+            cand._end = math.min(seg_end, cand._end + offset)
+            yield(cand)
+        end
+    end
+
     local function output(cand)
-        yield(cand)
+        emit(cand)
         output_count = output_count + 1
         if output_count == 1 then
             if env.gc_pending then collect_pending(env) end
@@ -306,7 +329,7 @@ function top.func(input, seg, env)
                 local translation, candidates = fixed_translation, fixed_cands
                 fixed_translation, fixed_cands, inject_pending = nil, nil, false
                 local function emit_injected(item)
-                    yield(item)
+                    emit(item)
                     output_count = output_count + 1
                 end
                 emit_injections(env, translation, candidates, is_sentence_making, emit_injected)
@@ -492,9 +515,10 @@ function top.func(input, seg, env)
     if output_count == 0 and (fixed_translation or fixed_cands or not fixed_scanned) then
         -- 已掃過的候選沿用暫存，其餘按需讀取，無須為了顯示首選耗盡碼表。
         local function fallback(cand)
-            if not is_sentence_making or utf8.len(cand.text) == 1 then
-                cand.comment = indicator
-                yield(cand)
+            local is_char = utf8.len(cand.text) == 1
+            if not is_sentence_making or is_char then
+                mark_fixed(env, cand, is_char)
+                emit(cand)
             end
         end
         if fixed_cands then

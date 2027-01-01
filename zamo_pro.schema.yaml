@@ -301,6 +301,12 @@ zamo_mixedcode:
   comment_format:
     - xform/^~.+$//
 
+# 可选的直接重复上屏。沿用 q/，默认仍由快符处理，开启后只取最近一条有效上屏记录。
+quick_repeat:
+  input: "q/"
+  size: 1
+  lua_commit: false
+
 moran:
   quick_code_indicator: "⚡"
   enable_quick_code_hint: true

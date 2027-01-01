@@ -1,9 +1,12 @@
 -- moran_english.lua
 --
--- Version: 0.3.7
+-- Version: 0.3.9
 -- Author:  ksqsf
 -- License: GPLv3
 --
+-- 0.3.9: Capitalize every space-separated word, not just the first one.
+-- 0.3.8: WordCreator now offers capitalized and allcaps spellings if
+--        the input contains no capital letters.
 -- 0.3.7: Capitalizer now upcase the entire word if input is all caps,
 --        and only fix the initial letter.
 -- 0.3.6: Restrict auto trigger.
@@ -36,7 +39,8 @@ local Module = {}
 -----------------------------------------------------------------------
 
 local PAT_UPPERCASE = "[A-Z]"
-local PAT_ENGLISH_WORD = "^[a-zA-Z0-9 &!@#$%^&*()-=_+[%]\\\\{}'\";,./<>?]+$"
+-- Keep the colon in URL candidates such as HTTP:// after escaping the hyphen.
+local PAT_ENGLISH_WORD = "^[a-zA-Z0-9 &!@#$%^&*()%-:=_+[%]\\\\{}'\";,./<>?]+$"
 local PAT_NEW_WORD_PREFIX = "^[a-zA-Z][a-zA-Z/]*[^/]"  -- Reject trailing spaces and slashes
 local PAT_NEW_WORD_WHOLE = PAT_NEW_WORD_PREFIX .. "$"
 
@@ -66,6 +70,16 @@ local function match_case_ignoring_spaces(a, b)
         a, b = b, a
     end
     return a == b:sub(1, #a)
+end
+
+-- | Capitalize the first letter of every space-separated word in @s.
+-- | Other letters are left untouched.
+--
+-- @param s str
+-- @return str
+local function capitalize_words(s)
+    s = s:gsub("^%l", string.upper):gsub(" %l", string.upper)
+    return s
 end
 
 -- | A fast check on the first byte of the string.
@@ -143,38 +157,29 @@ end
 function Capitalizer.fini(env)
 end
 
-function Capitalizer.func(t_input, env)
-    local composition = env.engine.context.composition
-    if composition:empty() then
-        return
-    end
-
-    local segmentation = composition:toSegmentation()
-    local seg = segmentation:back()
-    local iter = moran.iter_translation(t_input)
+function Capitalizer.tags_match(seg, env)
     if not seg:has_tag("english") then
-        moran.yield_all(iter)
-        return
+        return false
     end
+    local input = env.engine.context.composition:toSegmentation().input:sub(seg._start + 1, seg._end)
+    return #input > 0 and not input:match("^[a-z]+$")
+end
 
-    -- If input is non-proper, do nothing.
+function Capitalizer.func(t_input, env)
+    local segmentation = env.engine.context.composition:toSegmentation()
+    local seg = segmentation:back()
     local input = segmentation.input:sub(seg._start + 1, seg._end)
-    if #input == 0 or input:match("^[a-z]+$") then
-        moran.yield_all(iter)
-        return
-    end
-
+    local iter = moran.iter_translation(t_input)
     local input_all_caps = input:match("^[A-Z]+$")
     local input_only_first_cap = not input_all_caps and input:match("^[A-Z][a-z]*$")
 
-    -- If input is proper, i.e. contains at least one uppercase letter.
+    -- If input I is proper, i.e. contains at least one uppercase letter.
     --
     -- * when I is fuzzy (same case; and I must be all caps due to
     --   being proper): the candidate should be fixed to be all caps.
     --
     -- * when I is exact, i.e., not fuzzy: match the case exactly, but
-    --   only fix the first letter.
-    local input = segmentation.input:sub(seg._start + 1, seg._end)
+    --   only fix the first letter of each word.
     for c in iter do
         if #c.text == 0 then
             yield(c)
@@ -188,7 +193,7 @@ function Capitalizer.func(t_input, env)
             local fixed_text = c.text:upper()
             yield(ShadowCandidate(c, "english", fixed_text, "", true))
         elseif input_only_first_cap then
-            local fixed_text = input:sub(1,1) .. c.text:sub(2,-1)
+            local fixed_text = capitalize_words(c.text)
             yield(ShadowCandidate(c, "english", fixed_text, "", true))
         end
     end
@@ -217,12 +222,25 @@ function WordCreator.fini(env)
     env.memory:disconnect()
 end
 
-function WordCreator.func(t_input, env)
-    local iter = moran.iter_translation(t_input)
-    if not env.enabled then
-        moran.yield_all(iter)
-        return
+-- Make a Phrase candidate for @text.
+local function make_word_cand(env, seg, text, auto_trigger)
+    local entry = DictEntry()
+    entry.text = text
+    entry.preedit = text
+    entry.custom_code = text:gsub(" ", ""):lower() .. " "
+    entry.weight = -1e10        -- slightly below 0
+    local phrase = Phrase(env.memory, "english", seg.start, seg._end, entry)
+    if not auto_trigger then
+        phrase.comment = env.indicator
     end
+    return phrase:toCandidate()
+end
+
+function WordCreator.tags_match(seg, env)
+    return env.enabled and seg:has_tag("abc") and not moran.segment_is_reverse_lookup(seg)
+end
+
+function WordCreator.func(t_input, env)
     local context = env.engine.context
     local composition = context.composition
     if composition:empty() then
@@ -230,11 +248,7 @@ function WordCreator.func(t_input, env)
     end
     local seg = composition:back()
     local input = context.input:sub(seg.start + 1, seg._end)
-    if not seg:has_tag("abc") then
-        moran.yield_all(iter)
-        return
-    end
-    local iter = moran.make_peekable(iter)
+    local iter = moran.make_peekable(moran.iter_translation(t_input))
     local peek = iter:peek()
     -- Notable corner cases:
     -- 1. non-ascii code (e.g. in kagiroi and mungyeong)
@@ -242,21 +256,15 @@ function WordCreator.func(t_input, env)
     -- 3. empty candidates from ("" + trigger)
     -- and more.  See moran.test.yaml.
     local auto_trigger = not peek and input:match(PAT_NEW_WORD_WHOLE)  -- reject input with non-alpha chars
-        and not moran.segment_is_reverse_lookup(seg)
     if auto_trigger
         or input:match(PAT_NEW_WORD_PREFIX .. env.trigger .. "$")      -- manual trigger
     then
         local word = input:gsub(env.trigger .. "$", "", 1):gsub("/", " ")
-        local entry = DictEntry()
-        entry.text = word
-        entry.preedit = word
-        entry.custom_code = word:gsub(" ", ""):lower() .. " "
-        entry.weight = -1e10         -- slightly below 0
-        local phrase = Phrase(env.memory, "english", seg.start, seg._end, entry)
-        if not auto_trigger then
-            phrase.comment = env.indicator
+        yield(make_word_cand(env, seg, word, auto_trigger))
+        if not is_proper(word) then
+            yield(make_word_cand(env, seg, capitalize_words(word), auto_trigger))
+            yield(make_word_cand(env, seg, word:upper(), auto_trigger))
         end
-        yield(phrase:toCandidate())
     end
     moran.yield_all(iter)
 end

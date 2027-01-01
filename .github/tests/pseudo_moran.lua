@@ -99,7 +99,7 @@ local function run_case(opts)
     translator.init(env)
     local out = {}
     local co = coroutine.create(function()
-        translator.func(opts.input, {}, env)
+        translator.func(opts.input, opts.seg or {}, env)
     end)
     while coroutine.status(co) ~= "dead" do
         local ok, cand = coroutine.resume(co)
@@ -251,4 +251,62 @@ do
     assert(res.out[5].text == "泥", "expected 泥 fifth, got " .. res.out[5].text)
 end
 
-print("ok: pseudo_moran single-translator default, opt-in model, bounded buffering, ijrq, and fixed injection")
+-- 6. A leading delimiter belongs to the selected segment, including partial matches.
+do
+    local full = make_cand("好", "table", "hc")
+    full._start, full._end = 2, 4
+    local res = run_case({
+        input = "'hc", context_input = "hc'hc", seg = { _start = 2, _end = 5 },
+        fixed_by_input = { hc = { full } },
+    })
+    assert(res.out[1] == full and full._start == 2 and full._end == 5)
+    local part = make_cand("好", "phrase", "hc")
+    part._start, part._end = 2, 4
+    res = run_case({
+        input = "-hcui", context_input = "hc-hcui", seg = { _start = 2, _end = 7 },
+        strings = { ["speller/delimiter"] = "-" },
+        smart_items = { part },
+    })
+    assert(res.out[1] == part and part._end == 5, "do not consume the trailing syllable")
+end
+
+-- 7. Silent fixed characters still match a real phrase, including behind an unmatched PIN.
+local reorder = require("moran.moran_reorder_filter")
+local function reordered(items)
+    local out = {}
+    local co = coroutine.wrap(function()
+        reorder.func(make_iter_translation(items), { reorder_threshold = 50 })
+    end)
+    for cand in co do out[#out + 1] = cand end
+    return out
+end
+
+do
+    local fixed = make_cand("好", "table", "hc")
+    local smart = make_cand("好", "phrase", "hc", "nz")
+    local res = run_case({
+        input = "hc", bools = { ["moran/quick_code_indicator_skip_chars"] = true },
+        fixed_items = { fixed }, smart_items = { smart },
+    })
+    assert(res.out[1] == fixed and fixed.comment == "`f")
+    local pin = make_cand("号", "pinned", "hc")
+    local out = reordered({ pin, fixed, smart })
+    assert(#out == 2 and out[1] == pin and out[2] == smart)
+    assert(smart.type == "phrase" and smart.comment == "nz")
+    out = reordered({ fixed })
+    assert(#out == 1 and out[1].comment == "")
+end
+
+-- 8. A punctuation PIN must take priority, even with a single matching candidate.
+do
+    local pin = make_cand("⌘", "pinned", "/dn")
+    local first = make_cand("❖", "punct", "/dn")
+    local second = make_cand("⌘", "punct", "/dn")
+    local out = reordered({ pin, first, second })
+    assert(#out == 2 and out[1] == second and second.type == "pinned" and out[2] == first)
+    local only = make_cand("⌘", "punct", "/dn")
+    out = reordered({ pin, only })
+    assert(#out == 1 and out[1] == only and only.type == "pinned")
+end
+
+print("ok: pseudo_moran translation, bounded buffering, ijrq, fixed injection, delimiters and PINs")

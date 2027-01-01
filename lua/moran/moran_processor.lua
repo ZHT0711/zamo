@@ -2,7 +2,7 @@
 -- Synopsis: 適用於魔然方案默認模式的按鍵處理器
 -- Author: ksqsf
 -- License: MIT license
--- Version: 0.6.1 (Enhanced Integration 分支合併上游 0.6.1)
+-- Version: 0.6.2 (Enhanced Integration，支持可選的 quick_repeat/lua_commit)
 --
 -- 相對 0.5.8 Enhanced Integration 的變更：
 --   - 標籤操作改用 librime-lua 的 Set 運算（segment:has_tag / tags + - Set）
@@ -425,20 +425,43 @@ local function shorthand_processor(key_event, env)
    return kAccepted
 end
 
+local function make_quick_repeat_processor(cfg)
+   if not cfg:get_bool("quick_repeat/lua_commit") then return nil end
+   local input = cfg:get_string("quick_repeat/input")
+   if not input or input == "" or (cfg:get_int("quick_repeat/size") or 1) ~= 1 then return nil end
+
+   local prefix, code = input:sub(1, -2), input:byte(-1)
+   return function(key, env)
+      if key.keycode ~= code or key.modifier ~= 0 then return kNoop end
+      local ctx = env.engine.context
+      if ctx.input ~= prefix or ctx.caret_pos ~= #prefix then return kNoop end
+      for _, record in ctx.commit_history:iter() do
+         if record.type ~= "thru" and record.text ~= "" then
+            env.engine:commit_text(record.text)
+            ctx:clear()
+            return kAccepted
+         end
+      end
+      return kNoop
+   end
+end
+
 return {
    init = function(env)
-      env.third_candidate_key = env.engine.schema.config:get_string("moran/third_candidate_key") or "Shift+Shift_L"
+      local cfg = env.engine.schema.config
+      env.third_candidate_key = cfg:get_string("moran/third_candidate_key") or "Shift+Shift_L"
       env.processors = {
          select_third_candidate_processor,   -- 三选
          semicolon_processor,
          steal_auxcode_processor,
          force_segmentation_processor,
          continuous_letter_processor,
+         make_quick_repeat_processor(cfg),
       }
       env.continuous_letter_mode = 0
       env.page_size = env.engine.schema.page_size
       reset_cl_state(env)
-      if env.engine.schema.config:get_bool("moran/shorthands") then
+      if cfg:get_bool("moran/shorthands") then
          table.insert(env.processors, shorthand_processor)
       end
    end,

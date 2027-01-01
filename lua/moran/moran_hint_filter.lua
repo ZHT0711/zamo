@@ -196,14 +196,11 @@ function Module.get_quickcode_hint(env, cand, gcand)
     return nil
 end
 
-function Module.func(translation, env)
-    if not env.enable_aux_hint and not env.enable_quick_code_hint and not env.enable_tips_code_hint then
-        for cand in translation:iter() do
-            yield(cand)
-        end
-        return
-    end
+function Module.tags_match(_, env)
+    return env.enable_aux_hint or env.enable_quick_code_hint or env.enable_tips_code_hint or false
+end
 
+function Module.func(translation, env)
     -- 按间隔检查 tips 文件是否更新
     if env.enable_tips_code_hint then
         Module.build_tips_reverse_cache(false)

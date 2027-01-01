@@ -4,7 +4,7 @@
 # authors: 吕奉先 SunShine 小幽幽 ksqsf sky Kuroame
 ---
 name: moran_fixed_simp
-version: "20261022"
+version: "20261219"
 sort: by_weight
 columns:
   - text
@@ -199118,3 +199118,38 @@ Word	wrd	0
 组合子	zhz	0
 自控力	zkl	0
 纵坐标	zzb	0
+
+#----------魔然简体固定表增量（20261219）----------#
+# rimeinn/rime-moran 0a51643，CC-BY-SA 4.0+，新增作者 吾因孰。
+# 仅补充未收录的词，双字词转小鹤双拼，沿用原表排序和零权重。
+菜薹	cdtd	0
+分类讨论	fltl	0
+夫妻共同财产	fqgi	0
+夫妻共同债务	fqgv	0
+隔空投送	gkts	0
+高刷	gcux	0
+搞耍	gcux	0
+共同财产	gtci	0
+共同债务	gtvw	0
+科学计数法	kxjf	0
+描边	mnbm	0
+千问	qmwf	0
+入门教程	rmji	0
+是什么意思	usms	0
+围道积分	wdjf	0
+选填	xrtm	0
+心生爱慕	xuam	0
+眩晕瘫坐	xytz	0
+菜单栏	cdl	0
+错误码	cwm	0
+工具链	gjl	0
+工具条	gjt	0
+接地气	jdq	0
+立方根	lfg	0
+破壁机	pbj	0
+拼好饭	phf	0
+酸菜鱼	scy	0
+中间态	vjt	0
+状态码	vtm	0
+榨汁机	vvj	0
+西兰花	xlh	0

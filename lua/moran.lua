@@ -3,39 +3,61 @@
 local Module = {}
 
 ---A more robust io.open
+---Search the user data dir, then the shared data dir, then well-known
+---system dirs. Errors are only logged when the file is found nowhere.
 ---@param rel_path string a relative path
 function Module.open_rime_file(rel_path, pathsep)
-    -- Case 1: user dir
-    local path = rime_api.get_user_data_dir() .. pathsep .. rel_path
-    local file, err = io.open(path)
-    if file then
-        return file
-    else
-        log.error('moran: failed to open ' .. path .. ', error: ' .. err)
+    local dirs = { rime_api.get_user_data_dir() }
+    if rime_api.get_shared_data_dir then
+        table.insert(dirs, rime_api.get_shared_data_dir())
+    end
+    if pathsep ~= '\\' then
+        table.insert(dirs, '/usr/local/share/rime-data')
+        table.insert(dirs, '/usr/share/rime-data')
     end
 
-    -- Case 2: shared dir
-    if pathsep == '\\' then
-        return nil
-    end
-    local prefixes = {
-        '/usr/local/share/rime-data/',
-        '/usr/share/rime-data/'
-    }
-    for _, prefix in pairs(prefixes) do
-        path = prefix .. rel_path
-        file, err = io.open(path)
+    local errors = {}
+    for _, dir in ipairs(dirs) do
+        local path = dir .. pathsep .. rel_path
+        local file, err = io.open(path)
         if file then
             return file
-        else
-            log.error('moran: failed to open ' .. path .. ', error: ' .. err)
         end
+        table.insert(errors, 'moran: failed to open ' .. path .. ', error: ' .. tostring(err))
+    end
+    for _, msg in ipairs(errors) do
+        log.error(msg)
     end
     return nil
 end
 
+local function freeze_aux_table(codes, max_cp)
+    -- string.pack and string.unpack are only available on Lua 5.3+.
+    -- If they are not supported, just don't freeze the table.
+    if string.pack == nil or string.unpack == nil then
+        return codes
+    end
+    local offsets, values = {}, {}
+    local pos = 1
+    for cp = 0, max_cp + 1 do
+        offsets[cp + 1] = string.pack("<I4", pos)
+        local value = codes[cp]
+        if value then
+            values[#values + 1] = value
+            pos = pos + #value
+        end
+    end
+    local index, data = table.concat(offsets), table.concat(values)
+    return setmetatable({}, {
+        __index = function(_, cp)
+            if type(cp) ~= "number" or cp < 0 or cp > max_cp or cp % 1 ~= 0 then return nil end
+            local first, after = string.unpack("<I4I4", index, cp * 4 + 1)
+            if first < after then return data:sub(first, after - 1) end
+        end})
+end
+
 ---Load zrmdb.txt bundled with the standard Moran distribution.
----@return table<integer,table<string>>
+---@return table<integer,string>?
 function Module.load_zrmdb()
     if Module.aux_table then
         return Module.aux_table
@@ -47,15 +69,21 @@ function Module.load_zrmdb()
         return nil
     end
     local aux_table = {}
+    local max_cp = 0
     for line in file:lines() do
         local key, value = line:match("^(.+)\t(.+)$")
-        key = utf8.codepoint(key)
+        key = key and utf8.codepoint(key)
         if key and value then
             aux_table[key] = " " .. value
+            if key > max_cp then max_cp = key end
         end
     end
     file:close()
-    Module.aux_table = aux_table
+    -- freeze_aux_table could be inlined, but that way produces more
+    -- memory garbage.
+    Module.aux_table = freeze_aux_table(aux_table, max_cp)
+
+    -- Let the host reclaim the temporary buffers.
     return Module.aux_table
 end
 

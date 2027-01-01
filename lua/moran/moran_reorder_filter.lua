@@ -1,10 +1,16 @@
 -- Moran Reorder Filter
 -- Copyright (c) 2023, 2024, 2025, 2026 ksqsf
 --
--- Ver: 0.3.1
+-- Ver: 0.3.3
 --
 -- This file is part of Project Moran
 -- Licensed under GPLv3
+--
+-- 0.3.3: 適配 `f 標記。
+--
+-- 0.3.2: 刪除在 0.3.0 後已經無用的 punct 特判，從而允許 punct 被 pin。
+-- 同時修正狀態機在只有一個 smart 候選時和第一 fixed candidate 無法替
+-- 換時的邊界情況。
 --
 -- 0.3.1: 修復重構引入的 bug。
 --
@@ -47,8 +53,6 @@ function Top.init(env)
     -- At most THRESHOLD smart candidates are subject to reordering,
     -- for performance's sake.
     env.reorder_threshold = 50
-    env.quick_code_indicator = env.engine.schema.config:get_string("moran/quick_code_indicator") or "⚡️"
-    env.pin_indicator = env.engine.schema.config:get_string("moran/pin/indicator") or "📌"
 end
 
 function Top.fini(env)
@@ -58,10 +62,10 @@ end
 -- 狀態機定義
 --
 -- 輸入的候選格式是：
---   [pinned]* [fixed1]* smart1{1} [fixed2]* smart2+
+--   [pinned]* [fixed1]* smart1? [fixed2]* smart2*
 --
 -- + kCollecting   收集 pinned, fixed1, smart1
--- + kMatching     碰到了 smart2，且還有一些候選等待匹配
+-- + kMatching     碰到了 smart2 或輸入結束，處理等待匹配的候選
 -- + kDone         匹配完成，直傳所有剩餘候選
 --------------------------------------------------------------------------------
 local kCollecting  = 0
@@ -83,9 +87,7 @@ function Top.func(t_input, env)
     }
 
     for cand in t_input:iter() do
-        if cand:get_genuine().type == "punct" then
-            yield(cand)
-        elseif ctx.phase == kCollecting then
+        if ctx.phase == kCollecting then
             Top.handle_collecting(env, ctx, cand)
         elseif ctx.phase == kMatching then
             Top.handle_matching(env, ctx, cand)
@@ -94,12 +96,19 @@ function Top.func(t_input, env)
         end
     end
 
-    Top.flush(env, ctx, true)
+    if ctx.phase == kCollecting then
+        Top.start_matching(env, ctx)
+    end
+    Top.flush(env, ctx)
 end
 
 --------------------------------------------------------------------------------
 -- 狀態轉移
 --------------------------------------------------------------------------------
+
+local function is_fixed_marker(comment)
+    return comment == "`F" or comment == "`f"
+end
 
 function Top.handle_collecting(env, ctx, cand)
     -- print('handle_collecting: ' .. cand.text .. ', type=' .. cand.type .. ', comment=' .. cand.comment)
@@ -111,7 +120,7 @@ function Top.handle_collecting(env, ctx, cand)
         ctx.pin_set[cand.text] = true
         ctx.additional_check = 1
 
-    elseif cand.comment == "`F" then
+    elseif is_fixed_marker(cand.comment) then
         -- 碼表輸出（且非 Pin）
         if not ctx.pin_set[cand.text] then
             table.insert(ctx.fixed_list, cand)
@@ -125,13 +134,7 @@ function Top.handle_collecting(env, ctx, cand)
 
     else
         -- 看到了 smart2，轉向 kMatching 狀態。
-        ctx.phase = kMatching
-
-        -- 可能收集到了 smart1，先處理。
-        for _, c in ipairs(ctx.delay_slot) do
-            Top.handle_matching(env, ctx, c)
-        end
-        ctx.delay_slot = {}
+        Top.start_matching(env, ctx)
 
         -- 處理當前看到的 smart2。
         if ctx.phase == kDone then
@@ -142,9 +145,17 @@ function Top.handle_collecting(env, ctx, cand)
     end
 end
 
+function Top.start_matching(env, ctx)
+    ctx.phase = kMatching
+    for _, cand in ipairs(ctx.delay_slot) do
+        Top.handle_matching(env, ctx, cand)
+    end
+    ctx.delay_slot = {}
+end
+
 function Top.handle_matching(env, ctx, cand)
     if ctx.threshold == 0 then
-        Top.flush(env, ctx, false)
+        Top.flush(env, ctx)
         ctx.phase = kDone
         Top.yield_exact(env, cand)
         return
@@ -159,23 +170,14 @@ function Top.handle_matching(env, ctx, cand)
         local fcand = ctx.fixed_list[ctx.fixed_next]
         if not Top.reorderable(fcand) then
             Top.yield_exact(env, fcand)
-            ctx.fixed_next = ctx.fixed_next + 1
-        else
-            -- 上次停在同一個固定候選時，舊的 smart 候選已全部比對過。
-            -- 換到下一個固定候選後，仍須從後向前搜尋整個剩餘列表。
-            local first = ctx.waiting_for == ctx.fixed_next and #ctx.smart_list or 1
-            local si, scand = Top.find_matching_scand(ctx, fcand, first)
-            if si == nil then
-                ctx.waiting_for = ctx.fixed_next
-                break
-            end
-            Top.yield_smart_in_place_of_fixed(env, scand, fcand)
-            ctx.fixed_next = ctx.fixed_next + 1
-            table.remove(ctx.smart_list, si)
+        elseif not Top.try_yield_match(env, ctx, fcand, ctx.waiting_for == ctx.fixed_next) then
+            ctx.waiting_for = ctx.fixed_next
+            break
         end
+        ctx.fixed_next = ctx.fixed_next + 1
     end
     if ctx.fixed_next > #ctx.fixed_list then
-        Top.flush(env, ctx, false)
+        Top.flush(env, ctx)
         ctx.phase = kDone
     end
 end
@@ -184,28 +186,30 @@ end
 -- 輔助函數
 --------------------------------------------------------------------------------
 
---- 在 smart_list 中查找匹配 fcand 的 scand，返回下標和 scand 對象。
-function Top.find_matching_scand(ctx, fcand, first)
-    for si = #ctx.smart_list, first or 1, -1 do
+--- 若有匹配的整句候選，將其輸出並從緩存移除。
+function Top.try_yield_match(env, ctx, fcand, newest_only)
+    -- 同一固定候選只需比對新來的整句候選。換到下一個時仍查完整緩存。
+    local first = newest_only and #ctx.smart_list or 1
+    for si = #ctx.smart_list, first, -1 do
         local scand = ctx.smart_list[si]
         if Top.candidate_match(scand, fcand) then
-            return si, scand
+            Top.yield_smart_in_place_of_fixed(env, scand, fcand)
+            table.remove(ctx.smart_list, si)
+            return true
         end
     end
-    return nil, nil
+    return false
 end
 
 --- 輸出所有剩下的候選。
-function Top.flush(env, ctx, include_delay_slot)
+function Top.flush(env, ctx)
     for i = ctx.fixed_next, #ctx.fixed_list do
-        Top.yield_exact(env, ctx.fixed_list[i])
-    end
-    if include_delay_slot then
-        -- 只在完全匹配完畢後才清空延遲槽
-        for _, c in ipairs(ctx.delay_slot) do
-            Top.yield_exact(env, c)
+        local fcand = ctx.fixed_list[i]
+        -- 首個待處理候選已經匹配失敗，但後面的仍可能在緩存中找到。
+        local can_match = i > ctx.fixed_next and #ctx.smart_list > 0 and Top.reorderable(fcand)
+        if not (can_match and Top.try_yield_match(env, ctx, fcand)) then
+            Top.yield_exact(env, fcand)
         end
-        ctx.delay_slot = {}
     end
     for _, c in ipairs(ctx.smart_list) do
         Top.yield_exact(env, c)
@@ -224,7 +228,7 @@ end
 ---
 --- Preedit 檢查確保 scand 不單單對應於從輸入的前綴。
 function Top.candidate_match(scand, fcand)
-    if scand.text ~= fcand.text then
+    if scand.text ~= fcand.text or is_fixed_marker(scand.comment) then
         return false
     end
     local spreedit = scand.preedit
@@ -232,17 +236,17 @@ function Top.candidate_match(scand, fcand)
     if spreedit == fpreedit then
         return true
     end
-    -- return (#fpreedit <= #spreedit and #fpreedit >= #spreedit - (#spreedit + 1) // 3 + 1)
     return (#fpreedit <= #spreedit and #fpreedit >= #spreedit - math.floor((#spreedit + 1) / 3) + 1)
         and spreedit:gsub('%s', '') == fpreedit
 end
 
---- 輸出候選但恢復簡快碼提示符。若非簡快碼，則直接輸出。
+--- 由 super_comment_preedit 按類型顯示簡碼和 PIN 提示，勿覆蓋詞典注釋。
 function Top.yield_exact(env, cand)
     if cand.comment == "`F" then
-        -- cand.comment = env.quick_code_indicator
         cand.comment = ""
-    cand.type = "fixed"
+        cand.type = "fixed"
+    elseif cand.comment == "`f" then
+        cand.comment = ""
     end
     yield(cand)
 end
@@ -250,11 +254,9 @@ end
 --- 用 scand 替代 fcand 並輸出。
 function Top.yield_smart_in_place_of_fixed(env, scand, fcand)
     if fcand.comment == "`F" then
-        -- scand.comment = env.quick_code_indicator .. scand.comment
-    scand.type = "fixed"
+        scand.type = "fixed"
     elseif fcand.type == "pinned" then
-    -- scand.comment = env.pin_indicator
-    scand.type = "pinned"
+        scand.type = "pinned"
     end
     yield(scand)
 end
