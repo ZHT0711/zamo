@@ -5,8 +5,16 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="雑䁿输入法随手查。用小鹤双拼和墨奇码拆字，练习常用按键，按字词或编码双向查询固定简码。">
 <title>墨奇拆字 · 雑䁿</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='9' fill='%23be482f'/%3E%3Cpath d='M9 10h30L10 38h29M10 19v9m28-8v9' fill='none' stroke='white' stroke-width='4'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='9' fill='%233451b2'/%3E%3Cpath d='M9 10h30L10 38h29M10 19v9m28-8v9' fill='none' stroke='white' stroke-width='4'/%3E%3C/svg%3E">
+<script>
+{
+  let theme
+  try { theme = localStorage.getItem("zamo.theme") } catch {}
+  document.documentElement.dataset.theme = theme === "dark" || theme === "light"
+    ? theme : matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"
+}
+</script>
+<link rel="stylesheet" href="style.css?v=4">
 <script id="warmup">
 if (location.hash !== "#tips") {
   const hint = document.createElement("link")
@@ -16,41 +24,53 @@ if (location.hash !== "#tips") {
   document.head.append(hint)
 }
 </script>
-<link rel="preload" href="app.js?v=3" as="script">
+<link rel="preload" href="app.js?v=4" as="script">
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
   <symbol id="search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7.3"/><path d="m16 16 5 5"/></symbol>
   <symbol id="arrow" viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7"/></symbol>
   <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V4q0-1-2-1H5Q3 3 3 5v9q0 2 2 2"/></symbol>
+  <symbol id="enter" viewBox="0 0 24 24"><path d="M20 5v10H4m6-6-6 6 6 6"/></symbol>
+  <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></symbol>
+  <symbol id="moon" viewBox="0 0 24 24"><path d="M21 14A9.5 9.5 0 0 1 10 3a9.5 9.5 0 1 0 11 11Z"/></symbol>
 </svg>
-<header><div class="bar wrap">
+<header><div class="bar">
   <a class="brand" href="#split" aria-label="雑䁿首页">
-    <svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="9" fill="currentColor"/><path d="M8 9h24L8 31h24M9 15v8m22-6v8" stroke="white" fill="none" stroke-linejoin="round" stroke-width="3"/></svg>
-    <strong>雑䁿</strong><small>ZAMO</small>
+    <svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="9" fill="currentColor"/><path d="M8 9h20L8 27h20M8 15v5m20-4v5" stroke="white" fill="none" stroke-linejoin="round" stroke-width="2.8"/></svg>
+    雑䁿
   </a>
+  <button id="find" aria-label="快速查询" aria-keyshortcuts="Control+k Meta+k"><svg class="icon" aria-hidden="true"><use href="#search"/></svg><span>快速查询</span><kbd>Ctrl K</kbd></button>
   <nav aria-label="主导航">
-    <a href="#split">墨奇拆字</a><a href="#tips">方案小巧思</a><a href="#codes">简码速查</a>
+    <a href="#split">墨奇拆字</a><a href="#codes">简码速查</a><a href="#tips">输入技巧</a>
   </nav>
-  <a class="github" href="https://github.com/ZHT0711/zamo" target="_blank" rel="noopener">GitHub <span>↗</span></a>
+  <div class="actions">
+    <a class="install" href="https://github.com/ZHT0711/zamo#readme" target="_blank" rel="noopener">安装说明 <span>↗</span></a>
+    <button id="theme" role="switch" aria-checked="false" aria-label="深色模式">
+      <span><svg class="icon" aria-hidden="true"><use href="#sun"/></svg></span>
+    </button>
+    <a class="github" href="https://github.com/ZHT0711/zamo" target="_blank" rel="noopener" aria-label="在 GitHub 上查看源码">
+      <svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true" fill="currentColor"><path d="M12 .7a11.6 11.6 0 0 0-3.7 22.6c.6.1.8-.3.8-.6v-2.2c-3.3.7-4-1.4-4-1.4-.5-1.3-1.3-1.7-1.3-1.7-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.7 1.3 3.4 1 .1-.8.4-1.3.8-1.6-2.6-.3-5.4-1.3-5.4-5.8 0-1.3.5-2.3 1.2-3.1-.1-.3-.5-1.5.2-3.1 0 0 1-.3 3.2 1.2a11.3 11.3 0 0 1 5.9 0c2.2-1.5 3.2-1.2 3.2-1.2.7 1.6.3 2.8.1 3.1a4.5 4.5 0 0 1 1.3 3.1c0 4.5-2.8 5.5-5.4 5.8.4.4.8 1.1.8 2.2v3.2c0 .3.2.7.8.6A11.6 11.6 0 0 0 12 .7Z"/></svg>
+    </a>
+  </div>
 </div></header>
 <main class="wrap">
 <noscript>请启用 JavaScript 以便在本地检索字表。</noscript>
 <section id="split">
   <div class="lead">
-    <div><h1>墨奇拆字</h1><p>先打小鹤双拼，再按字形取首、末两个部件。</p></div>
+    <div><h1>墨奇拆字</h1><p>小鹤双拼 + 墨奇辅码</p></div>
     <div class="query">
       <form id="splitForm" role="search">
-        <svg class="icon"><use href="#search"/></svg>
-        <input type="search" id="character" aria-label="查汉字、词语或两位墨奇码" placeholder="输入汉字、词语或墨奇码" autocomplete="off" maxlength="64" spellcheck="false">
-        <button class="solid">拆字</button>
+        <svg class="icon" aria-hidden="true"><use href="#search"/></svg>
+        <input type="search" id="character" aria-label="查汉字、词语或两位墨奇码" placeholder="输入汉字、词语或两位墨奇码" autocomplete="off" autocapitalize="off" maxlength="64" spellcheck="false">
+        <button class="submit" aria-label="拆字"><svg class="icon" aria-hidden="true"><use href="#enter"/></svg></button>
       </form>
       <div class="samples" id="examples"></div>
     </div>
   </div>
   <div class="choices" id="choices"></div>
   <div id="drawing" aria-live="polite" aria-busy="true"><div class="empty">正在准备拆字示例…</div></div>
-  <div class="subhead"><h2>部件键位</h2><span>点键看部件，点例字看拆法</span></div>
+  <div class="subhead"><h2>部件键位</h2><span>选一个键，查看对应部件</span></div>
   <div class="partmap">
     <div id="partKeys" role="group" aria-label="墨奇部件键盘"></div>
     <div class="part-panel">
@@ -61,7 +81,7 @@ if (location.hash !== "#tips") {
       <div id="partSamples"></div>
     </div>
   </div>
-  <div class="subhead"><h2>拆字要领</h2><span>点例字看拆法</span></div>
+  <div class="subhead"><h2>拆字要领</h2></div>
   <div class="lessons" id="lessons">
     <button data-char="码"><b>码</b><span><strong>左右取两端</strong>左边「石」取 u，右边「马」取 m。</span></button>
     <button data-char="想"><b>想</b><span><strong>跳过中间部件</strong>从「木」到「心」，中间的「目」不取。</span></button>
@@ -71,7 +91,7 @@ if (location.hash !== "#tips") {
   <p>墨奇按字形取部件，多数借用读音的声母。zh、ch、sh 对应 v、i、u。有些部件有专用键位，有些是笔画组合。例如「丧」的末部件用「𧘇-丿」表示从字形里去掉一撇。表中保留原拆分记法，生僻部件的显示取决于设备字体。</p></details>
 </section>
 <section id="tips" hidden>
-  <div class="lead"><div><h1>方案小巧思</h1><p>选一个场景，看看每一步输入后候选怎么变。</p></div></div>
+  <div class="lead"><div><h1>输入技巧</h1><p>逐步查看按键和候选变化</p></div></div>
   <div class="demo">
     <div id="topics" aria-label="选择使用场景"></div>
     <div id="lesson" aria-live="polite"></div>
@@ -88,12 +108,12 @@ if (location.hash !== "#tips") {
 </section>
 <section id="codes" hidden>
   <div class="lead">
-    <div><h1>简码速查</h1><p>可按字词或编码检索 <span id="total">199,105</span> 条固定字词。</p></div>
+    <div><h1>简码速查</h1><p><span id="total">199,105</span> 条固定字词</p></div>
     <div class="query">
       <form role="search" id="codeForm">
-        <svg class="icon"><use href="#search"/></svg>
-        <input type="search" id="keyword" aria-label="输入字词或编码查简码" autocomplete="off" placeholder="试试 数据库、gjl 或 机器学习" spellcheck="false" maxlength="60">
-        <button class="solid">查询</button>
+        <svg class="icon" aria-hidden="true"><use href="#search"/></svg>
+        <input type="search" id="keyword" aria-label="输入字词或编码查简码" autocomplete="off" autocapitalize="off" placeholder="输入字词或简码，如「数据库」或 sjk" spellcheck="false" maxlength="60">
+        <button class="submit" aria-label="查询"><svg class="icon" aria-hidden="true"><use href="#enter"/></svg></button>
       </form>
       <div class="samples" id="quick"></div>
     </div>
@@ -106,9 +126,9 @@ if (location.hash !== "#tips") {
     <p>表内按权重降序显示，同权重保持源码行序。实测按键来自默认表情开启、空白用户词库的雑䁿主方案。个人词频、置顶、表情和双拼分词都会影响实际次序。没有标注按键的词只展示固定表关系。</p></details>
 </section>
 </main>
-<footer class="wrap"><span>雑䁿 · 小鹤双拼 + 墨奇码</span><div><a href="https://github.com/ZHT0711/zamo#readme" rel="noopener" target="_blank">安装说明 ↗</a>
+<footer class="wrap"><span>雑䁿 · 查询与练习均在本机完成</span><div><a href="https://github.com/ZHT0711/zamo#readme" rel="noopener" target="_blank">安装说明 ↗</a>
 <a href="https://github.com/ZHT0711/zamo/blob/main/tools/README.md" rel="noopener" target="_blank">数据来源 ↗</a></div></footer>
 <div class="toast" role="status" hidden></div>
-<script src="app.js?v=3"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>

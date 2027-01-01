@@ -7,6 +7,45 @@ const icon = name => `<svg class="icon" aria-hidden="true"><use href="#${name}"/
 const button = (text, attr, value, selected) =>
   `<button data-${attr}="${escapeText(value)}" ${selected == null ? "" : `aria-pressed="${selected}"`}>${escapeText(text)}</button>`
 const empty = message => `<div class="empty">${escapeText(message)}</div>`
+function syncTheme() {
+  const dark = document.documentElement.dataset.theme === "dark"
+  $("theme").setAttribute("aria-checked", String(dark))
+  $("theme").title = dark ? "切换至浅色模式" : "切换至深色模式"
+  $("theme").innerHTML = `<span>${icon(dark ? "moon" : "sun")}</span>`
+}
+$("theme").onclick = () => {
+  const value = $("theme").getAttribute("aria-checked") === "true" ? "light" : "dark"
+  document.documentElement.dataset.theme = value
+  try { localStorage.setItem("zamo.theme", value) } catch {}
+  syncTheme()
+}
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", e => {
+  try { if (localStorage.getItem("zamo.theme")) return } catch {}
+  document.documentElement.dataset.theme = e.matches ? "dark" : "light"
+  syncTheme()
+})
+syncTheme()
+
+function focusQuery() {
+  if ($("tips").hidden) {
+    const input = $("codes").hidden ? $("character") : $("keyword")
+    input.focus({preventScroll:true})
+    input.select()
+    window.scrollTo(0,0)
+  } else {
+    location.hash = "split"
+    window.addEventListener("hashchange", focusQuery, {once:true})
+  }
+}
+$("find").onclick = focusQuery
+if (/Mac|iPhone|iPad/.test(navigator.platform)) $("find").querySelector("kbd").textContent = "⌘ K"
+document.addEventListener("keydown", e => {
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.isComposing && e.key.toLowerCase() === "k") {
+    e.preventDefault()
+    focusQuery()
+  }
+})
+
 function runWorker() {
   const lookup = createLookup()
   self.onmessage = async ({data}) => {
@@ -111,10 +150,12 @@ function setupPreview() {
   tested = new Map(Object.entries(guidePreview.verified))
   singles = new Map(guidePreview.singles.map(line => line.split("\t").slice(0, 2)))
   $("total").textContent = guidePreview.total.toLocaleString("zh-CN")
-  $("examples").innerHTML = "试一试" + [...guidePreview.examples].map(c => button(c, "char", c)).join("")
-  $("quick").innerHTML = "常查" + ["数据库","工具链","相似度","jqxx"].map(x => button(x,"code",x)).join("")
+  $("examples").innerHTML = "<span>例字</span>" + [...guidePreview.examples].map(c => button(c, "char", c)).join("")
+  $("quick").innerHTML = "<span>示例</span>" + ["数据库","工具链","相似度","jqxx"].map(x => button(x,"code",x)).join("")
 }
+let splitTimer
 async function lookup(query) {
+  clearTimeout(splitTimer)
   const version = ++splitVersion
   const q = query.trim() || "好"
   const byCode = /^[a-z]{2}$/i.test(q)
@@ -141,6 +182,7 @@ async function lookup(query) {
   choicePage = 0
   const first = selection.find(c => chars.has(c))
   if (!first) {
+    for (const key of $("partKeys").querySelectorAll(".related")) key.classList.remove("related")
     $("choices").innerHTML = ""
     $("drawing").innerHTML = empty("没有匹配的拆分。请输入汉字、词语或两位墨奇码，例如 nz。")
     return
@@ -157,7 +199,7 @@ function showChoices() {
     (pages > 1 ? '<div class="more-choices"><button data-choice="-1" ' + (choicePage ? "" : "disabled") +
       '>上一组</button> ' + (choicePage+1) + ' / ' + pages + ' <button data-choice="1" ' +
       (choicePage+1 === pages ? "disabled" : "") + '>下一组</button></div>' : "") +
-    (missed.length ? '<span class="quiet">未收录　' + escapeText(missed.join(" ")) + '</span>' : "")
+    (missed.length ? '<span class="quiet">未收录　' + missed.length + ' 个字符</span>' : "")
 }
 
 const keyboardRows = ["qwertyuiop", "asdfghjkl", "zxcvbnm"]
@@ -196,55 +238,49 @@ function showChar(c, index = 0) {
   const sp = sounds[index]?.slice(0, 2)
   const full = sp ? sp + aux : ""
   showChoices()
-  function part(root, i) {
-    const complex = [...root].length > 1
-    return `<div class="info"><div class="root ${complex ? "complex" : ""}"><span>${escapeText(root)}</span></div>
-      <div><small>${i ? "末" : "首"}部件</small><b>${aux[i]}</b></div></div>`
+  if (!aux.includes(partKey)) showParts(aux[0])
+  for (const btn of $("partKeys").querySelectorAll("button")) {
+    btn.classList.toggle("related", aux.includes(btn.dataset.part))
   }
-  const keycaps = `<kbd class="first">${aux[0]}</kbd><kbd class="last">${aux[1]}</kbd>`
+  function part(root, i) {
+    return `<button class="radical" data-part="${aux[i]}" aria-label="${i ? '末' : '首'}部件 ${escapeText(root)}，查看 ${aux[i]} 键">
+      <span>${escapeText(root)}</span><code>${aux[i]}</code></button>`
+  }
   const entry = escapeText(c)
+  const target = full || aux
   $("drawing").innerHTML = `<article class="board">
-    <div class="diagram">
-      <span class="corner">字形拆解</span>
-      <div class="parts">
-        <div class="sheet"><span>${entry}</span></div>
-        <svg class="branch" viewBox="0 0 60 150" aria-hidden="true">
-          <path d="M0 75H16Q29 75 29 62V25Q29 12 42 12H58M16 75Q29 75 29 88V125Q29 138 42 138H58M52 6l6 6-6 6M52 132l6 6-6 6" stroke="currentColor" stroke-width="1.7" fill="none"/>
-        </svg>
-        <div class="radicals">${part(start, 0)}${part(end, 1)}</div>
-      </div>
+    <div class="character">
+      <div class="sheet"><span>${entry}</span></div>
+      <div class="reading">${sounds.map((s,i) => button(s.slice(2), "sound", i, i === index)).join("")}</div>
     </div>
     <div class="details">
-      <div class="titleline">
-        <div class="reading"><strong>${entry}</strong>${sounds.map((s,i) => button(s.slice(2), "sound", i, i === index)).join("")}</div>
+      <div class="fact primary"><span>${sp ? "全码" : "辅码"}</span>
+        <button class="copy" data-copy="${target}" aria-label="复制 ${target}" title="复制编码"><code>${target}</code>${icon("copy")}</button>
         <button class="textlink" data-code="${entry}">查简码 ${icon("arrow")}</button>
       </div>
-      <div class="keyline">
-        ${sp ? `<div><kbd>${sp[0]}</kbd><kbd>${sp[1]}</kbd><small>小鹤双拼</small></div><i>+</i>` : ""}
-        <div>${keycaps}<small>墨奇辅码</small></div>
-        <button class="copy" data-copy="${full || aux}" aria-label="复制 ${full || aux}" title="复制编码">${icon("copy")}</button>
-      </div>
-      ${sp ? `<div class="routes">
-        <span><code>${sp}@${aux}</code>用 @ 看提示，再补辅码</span>
-        <span><code>${full}/</code>遇到双拼误切，末尾加 / 再选字</span>
-      </div>` : "<p>读音与拆分表未能对应，仅显示字形。</p>"}
-      <div class="practice">
-        <label for="practice">练一遍</label>
-        <input id="practice" placeholder="${full || aux}" autocomplete="off" spellcheck="false" autocapitalize="off" maxlength="12">
-        <output for="practice" id="feedback"></output>
-      </div>
+      ${sp ? `<div class="fact"><span>小鹤双拼</span><code>${sp}</code></div>` : ""}
+      <div class="fact"><span>墨奇拆分</span><div class="roots">${part(start, 0)}<i>+</i>${part(end, 1)}</div></div>
     </div>
-  </article>`
-  const target = full || aux
+    <div class="practice">
+      <label for="practice">试打练习</label>
+      <input id="practice" placeholder="${target}" autocomplete="off" spellcheck="false" autocapitalize="off" maxlength="12" aria-describedby="feedback">
+      <output for="practice" id="feedback">输入完整编码试试</output>
+    </div>
+  </article>
+  ${sp ? `<div class="routes">
+    <span><code>${sp}@${aux}</code>查看辅码提示</span>
+    <span><code>${full}/</code>避免双拼误切</span>
+  </div>` : '<p class="quiet">读音与拆分表未能对应，仅显示字形。</p>'}`
   $("practice").oninput = e => {
     const value = e.target.value.toLowerCase()
     const ok = target.startsWith(value)
-    $("feedback").className = ok ? "" : "bad"
-    $("feedback").textContent = !value ? "" : value === target ? "正确 ✓" :
+    $("feedback").className = !ok ? "bad" : value === target ? "good" : ""
+    $("feedback").textContent = !value ? "输入完整编码试试" : value === target ? "正确 ✓" :
       ok ? "下一键 " + target[value.length] : "再试一次"
   }
 }
 
+const compactTopics = ["出简让全", "选词", "声调", "四码词", "英文造词"]
 const lessons = [
   ["出简让全", "给同音词留个位置", [
     [["hc"], ["好","👌","🙆‍♂️","🙆‍♀️","何曾","缓存"], 0, "只打双拼 hc 就能选「好」。输入法里的闪电标记表示固定字词。"],
@@ -274,7 +310,9 @@ let topic = 0, step = 0
 function showLesson() {
   const [, title, frames] = lessons[topic]
   const [keys, items, picked, description] = frames[step]
-  $("topics").innerHTML = lessons.map(([text], i) => button(text, "topic", i, topic === i)).join("")
+  $("topics").innerHTML = lessons.map(([text], i) =>
+    `<button data-topic="${i}" aria-pressed="${topic === i}" aria-label="${text}"><span>${text}</span><span>${compactTopics[i]}</span></button>`
+  ).join("")
   $("lesson").innerHTML = `<div class="step">按键演示　${step + 1} / ${frames.length}</div>
     <h2>${escapeText(title)}</h2>
     <div class="demo-keys">${keys.map(key => `<kbd>${escapeText(key)}</kbd>`).join("")}</div>
@@ -363,6 +401,7 @@ let navigation = 0
 async function route() {
   const version = ++navigation
   clearTimeout(debounce)
+  clearTimeout(splitTimer)
   ++splitVersion
   ++searchVersion
   $("results").removeAttribute("aria-busy")
@@ -402,8 +441,13 @@ document.addEventListener("click", e => {
   if (!btn) return
   const data = btn.dataset
   if ("retry" in data) go(data.retry)
-  else if ("part" in data) showParts(data.part)
-  else if (btn.id === "expandParts") showParts(partKey, btn.getAttribute("aria-expanded") !== "true")
+  else if ("part" in data) {
+    showParts(data.part)
+    if (btn.classList.contains("radical")) {
+      $("partKeys").querySelector(`[data-part="${data.part}"]`).focus({preventScroll:true})
+      $("partSamples").scrollIntoView({block:"nearest"})
+    }
+  } else if (btn.id === "expandParts") showParts(partKey, btn.getAttribute("aria-expanded") !== "true")
   else if ("choice" in data) {
     choicePage += Number(data.choice)
     showChar(selection.filter(x => chars.has(x))[choicePage * choiceSize])
@@ -427,16 +471,32 @@ document.addEventListener("click", e => {
     if ("topic" in data) { topic = Number(data.topic); step = 0 }
     else step = "prev" in data ? Math.max(0,step-1) : (step+1)%lessons[topic][2].length
     showLesson()
-    $("topics").children[topic].scrollIntoView({block:"nearest",inline:"nearest"})
+    if ("topic" in data) $("topics").children[topic].focus({preventScroll:true})
+    else $("lesson").querySelector("button[data-" + ("prev" in data && step ? "prev" : "next") + "]").focus({preventScroll:true})
   }
 })
-$("splitForm").onsubmit = e => { e.preventDefault(); if (seed) lookup($("character").value) }
-$("character").onsearch = () => { if (seed) lookup($("character").value) }
-$("codeForm").onsubmit = e => { e.preventDefault(); if (seed) search() }
-$("keyword").oninput = e => {
-  clearTimeout(debounce)
-  ++searchVersion
-  if (seed && !e.isComposing) debounce = setTimeout(search, 90)
+// Ignore intermediate IME compositions and supersede stale worker responses.
+function bindSearch(form, input, run, cancel) {
+  function schedule(e) {
+    cancel()
+    if (seed && !e.isComposing) run(false)
+  }
+  $(input).addEventListener("input", schedule)
+  $(input).addEventListener("compositionend", schedule)
+  $(form).onsubmit = e => {
+    e.preventDefault()
+    cancel()
+    if (seed) run(true)
+  }
 }
+bindSearch("splitForm", "character", immediate => {
+  const query = $("character").value
+  if (immediate || !query) lookup(query)
+  else splitTimer = setTimeout(() => lookup(query), 120)
+}, () => { clearTimeout(splitTimer); ++splitVersion })
+bindSearch("codeForm", "keyword", immediate => {
+  if (immediate) search()
+  else debounce = setTimeout(search, 90)
+}, () => { clearTimeout(debounce); ++searchVersion })
 window.addEventListener("hashchange",route)
 route()

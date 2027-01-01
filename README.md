@@ -2,7 +2,7 @@
 
 雑䁿是一套以 **小鹤双拼 + 墨奇码** 为主的个人 Rime 配置。平时可以只打双拼，遇到重码时直接在音节后加墨奇辅助码。整句输入使用万象词库和语法模型，字词候选结合魔然的固定字词表、PIN 置顶和候选重排。
 
-[墨奇拆字](https://zht0711.github.io/zamo/#split) · [方案小巧思](https://zht0711.github.io/zamo/#tips) · [简码速查](https://zht0711.github.io/zamo/#codes) · [离线使用与数据来源](tools/README.md)
+[墨奇拆字](https://zht0711.github.io/zamo/#split) · [输入技巧](https://zht0711.github.io/zamo/#tips) · [简码速查](https://zht0711.github.io/zamo/#codes) · [离线使用与数据来源](tools/README.md)
 
 ## 安装与更新
 
