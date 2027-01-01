@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="雑䁿输入法随手查。用小鹤双拼和墨奇码拆字，练习常用按键，按字词或编码双向查询固定简码。">
+<title>墨奇拆字 · 雑䁿</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='9' fill='%23be482f'/%3E%3Cpath d='M9 10h30L10 38h29M10 19v9m28-8v9' fill='none' stroke='white' stroke-width='4'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
+  <symbol id="search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7.3"/><path d="m16 16 5 5"/></symbol>
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7"/></symbol>
+  <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V4q0-1-2-1H5Q3 3 3 5v9q0 2 2 2"/></symbol>
+</svg>
+<header><div class="bar wrap">
+  <a class="brand" href="#split" aria-label="雑䁿首页">
+    <svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="9" fill="currentColor"/><path d="M8 9h24L8 31h24M9 15v8m22-6v8" stroke="white" fill="none" stroke-linejoin="round" stroke-width="3"/></svg>
+    <strong>雑䁿</strong><small>ZAMO</small>
+  </a>
+  <nav aria-label="主导航">
+    <a href="#split">墨奇拆字</a><a href="#tips">方案小巧思</a><a href="#codes">简码速查</a>
+  </nav>
+  <a class="github" href="https://github.com/ZHT0711/zamo" target="_blank" rel="noopener">GitHub <span>↗</span></a>
+</div></header>
+<main class="wrap">
+<noscript>请启用 JavaScript 以便在本地检索字表。</noscript>
+<section id="split">
+  <div class="lead">
+    <div><h1>墨奇拆字</h1><p>先打小鹤双拼，再按字形取首、末两个部件。</p></div>
+    <div class="query">
+      <form id="splitForm" role="search">
+        <svg class="icon"><use href="#search"/></svg>
+        <input type="search" id="character" aria-label="查汉字、词语或两位墨奇码" placeholder="输入汉字、词语或墨奇码" autocomplete="off" maxlength="64" spellcheck="false">
+        <button class="solid">拆字</button>
+      </form>
+      <div class="samples" id="examples"></div>
+    </div>
+  </div>
+  <div class="choices" id="choices"></div>
+  <div id="drawing" aria-live="polite"><div class="empty">正在加载拆字表…</div></div>
+  <div class="subhead"><h2>拆字要领</h2><span>点例字看拆法</span></div>
+  <div class="lessons" id="lessons">
+    <button data-char="码"><b>码</b><span><strong>左右取两端</strong>左边「石」取 u，右边「马」取 m。</span></button>
+    <button data-char="想"><b>想</b><span><strong>跳过中间部件</strong>从「木」到「心」，中间的「目」不取。</span></button>
+    <button data-char="明"><b>明</b><span><strong>记住特殊键位</strong>日、月在墨奇码中都取 o，合起来是 oo。</span></button>
+  </div>
+  <details class="note"><summary>为什么有些部件和偏旁看起来不同？</summary>
+  <p>墨奇按字形取部件，多数借用读音的声母。zh、ch、sh 对应 v、i、u。有些部件有专用键位，有些是笔画组合。例如「丧」的末部件用「𧘇-丿」表示从字形里去掉一撇。表中保留原拆分记法，生僻部件的显示取决于设备字体。</p></details>
+</section>
+<section id="tips" hidden>
+  <div class="lead"><div><h1>方案小巧思</h1><p>选一个场景，看看每一步输入后候选怎么变。</p></div></div>
+  <div class="demo">
+    <div id="topics" aria-label="选择使用场景"></div>
+    <div id="lesson" aria-live="polite"></div>
+  </div>
+  <div class="subhead"><h2>常用按键</h2><span>雑䁿主方案</span></div>
+  <div class="manual">
+    <details open><summary>挑选候选 <kbd>空格</kbd> <kbd>;</kbd> <kbd>左 Shift</kbd></summary><p>空格上屏首选。半角分号在首页从第二项起优先找汉字或字母等候选，因此能跳过表情。左 Shift 选第三项，适用于两到三位小写字母和单个大写 V，排除 rq 开头。候选不足三项时取最后一项。</p></details>
+    <details><summary>精确选字 <kbd>@</kbd> <kbd>/</kbd> <kbd>7 8 9 0</kbd></summary><p>双拼后按 @ 看辅码提示，继续补码筛选。遇到两音节误切，完整辅码后加 / 再选字。音节后加 7、8、9、0 分别指定一至四声，三声「好」可以打 hc9nz。</p></details>
+    <details><summary>锁定或撤销 <kbd>.</kbd> <kbd>退格</kbd></summary><p>中文组字时按英文句号，给当前首选对应的音节补上大写辅码。紧接着按退格可恢复刚才的输入。</p></details>
+    <details><summary>重复上屏 <kbd>q/</kbd></summary><p>先用 hc 和空格上屏「好」，再输入 q/，可以再上屏一个「好」。请在有上屏记录时使用。</p></details>
+    <details><summary>反查与混输 <kbd>&#96;</kbd> <kbd>U</kbd> <kbd>/</kbd></summary><p>从空输入开始，按一次反引号进入部件或笔画反查。知道 Unicode 时，输入 U4e2d 可查到「中」。英文混输也有专用编码，试试 zip 和 zip/，首选分别是「自」和「7-Zip」。</p></details>
+    <details><summary>符号置顶 <kbd>Ctrl</kbd> + <kbd>T</kbd></summary><p>输入 /dn 后按下方向键选中「⌘」，再按 Ctrl+T。下次输入 /dn，它会排在首位。对同一个置顶项再按一次可取消。</p></details>
+  </div>
+</section>
+<section id="codes" hidden>
+  <div class="lead">
+    <div><h1>简码速查</h1><p>可按字词或编码检索 199,106 条固定字词。</p></div>
+    <div class="query">
+      <form role="search" id="codeForm">
+        <svg class="icon"><use href="#search"/></svg>
+        <input type="search" id="keyword" aria-label="输入字词或编码查简码" autocomplete="off" placeholder="试试 数据库、gjl 或 机器学习" spellcheck="false" maxlength="60">
+        <button class="solid">查询</button>
+      </form>
+      <div class="samples" id="quick"></div>
+    </div>
+  </div>
+  <div class="filters" id="filters" aria-label="筛选编码长度或常用词"></div>
+  <div id="keymap"></div>
+  <div id="results" aria-live="polite"></div>
+  <div class="paging" id="paging"></div>
+  <details class="note"><summary>固定表排序和输入时的候选有什么区别？</summary>
+    <p>表内按权重降序显示，同权重保持源码行序。实测按键来自默认表情开启、空白用户词库的雑䁿主方案。个人词频、置顶、表情和双拼分词都会影响实际次序。没有标注按键的词只展示固定表关系。</p></details>
+</section>
+</main>
+<footer class="wrap"><span>雑䁿 · 小鹤双拼 + 墨奇码</span><div><a href="https://github.com/ZHT0711/zamo#readme" rel="noopener" target="_blank">安装说明 ↗</a>
+<a href="https://github.com/ZHT0711/zamo/blob/main/tools/README.md" rel="noopener" target="_blank">数据来源 ↗</a></div></footer>
+<div class="toast" role="status" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>

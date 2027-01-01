@@ -923,7 +923,7 @@ columns:
 淀	dmdz
 玷	dmw
 惦	dmx
-坫	dmt
+坫	dmt	2
 癜	dmbu
 扂	dmh
 阽	dme
@@ -1516,12 +1516,12 @@ columns:
 干	gja
 敢	gje
 肝	gjo
-赶	gjt
+赶	gjt	2
 杆	gjm
 甘	gjc
 淦	gjd
 柑	gjmg
-赣	gjl
+赣	gjl	2
 苷	gjcg
 擀	gjf
 绀	gjs
@@ -1634,7 +1634,7 @@ columns:
 谷	gub
 顾	gui
 钴	guj
-雇	guh
+雇	guh	2
 孤	guz
 固	guk
 菇	guc
@@ -1721,7 +1721,7 @@ columns:
 褂	gxp
 栝	gxm
 鸹	gxun
-诖	gxy
+诖	gxy	2
 滚	gy
 棍	gym
 鲧	gyy
@@ -1736,7 +1736,7 @@ columns:
 沟	gzd
 苟	gzc
 购	gzbg
-构	gzm
+构	gzm	2
 垢	gzt
 篝	gzv
 遘	gzz
@@ -1925,7 +1925,7 @@ columns:
 遑	hlz
 璜	hlw
 湟	hldw
-磺	hlu
+磺	hlu	2
 肓	hlwo
 锽	hljw
 徨	hlr
@@ -2784,7 +2784,7 @@ columns:
 酱	jlly
 姜	jlyn
 降	jle
-江	jld
+江	jld	2
 蒋	jlc
 僵	jlr
 匠	jlk
@@ -3073,7 +3073,7 @@ columns:
 觖	jtdg
 矍	jto
 獗	jtqq
-镢	jtj
+镢	jtj	2
 劂	jtid
 砄	jtug
 㵐	jtdq
@@ -3327,7 +3327,7 @@ columns:
 侩	kkry
 蒯	kkc
 鲙	kky
-浍	kkd
+浍	kkd	2
 狯	kkq
 㧟	kkf
 狂	kl
@@ -6205,9 +6205,9 @@ columns:
 苫	ujc
 鄯	ujye
 芟	ujcu
-嬗	ujn
+嬗	ujn	2
 埏	ujt
-汕	ujd
+汕	ujd	2
 姗	ujnc
 晱	ujoh
 潸	ujdo
@@ -6216,7 +6216,7 @@ columns:
 蟮	uji
 单	ujbu
 栅	ujmc
-舢	ujv
+舢	ujv	2
 墡	ujtk
 嶦	uju
 𫮃	ujtu
@@ -7205,7 +7205,7 @@ columns:
 省	xku
 饧	xkup
 猩	xkq
-煋	xkh
+煋	xkh	2
 骍	xkmx
 婞	xkng
 惺	xkxu
@@ -7220,7 +7220,7 @@ columns:
 像	xlr
 向	xlp
 项	xlg
-香	xlh
+香	xlh	2
 相	xlm
 象	xld
 响	xlk
@@ -7554,7 +7554,7 @@ columns:
 硖	xxuj
 罅	xxf
 柙	xxm
-黠	xxl
+黠	xxl	2
 厦	xxiw
 翈	xxj
 训	xy
@@ -7917,7 +7917,7 @@ columns:
 烟	yjh
 言	yjw
 沿	yjdk
-研	yju
+研	yju	2
 严	yja
 焉	yjv
 颜	yjwy
@@ -8151,7 +8151,7 @@ columns:
 玉	yuw
 域	yut
 瑜	yuwd
-羽	yux
+羽	yux	2
 遇	yuz
 御	yure
 禹	yup
@@ -8173,7 +8173,7 @@ columns:
 狱	yuq
 瘀	yubd
 浴	yudg
-舆	yuj
+舆	yuj	2
 彧	yuga
 娱	yun
 鹬	yumn
@@ -8529,7 +8529,7 @@ columns:
 尊	zy
 樽	zym
 遵	zyz
-鳟	zyy
+鳟	zyy	2
 噂	zyk
 撙	zyf
 僔	zyr
@@ -114867,7 +114867,7 @@ C++	cpp
 才行	cx	0
 操作系统	cx
 参与	cy	0
-C语言	cyy
+C语言	cyy	1
 存在	cz	0
 到底	dd	0
 地方	df	0
@@ -115263,7 +115263,7 @@ U盘	upj
 以前	yq	0
 与其	yq	0
 尤其	yq	0
-有时候	ysh
+有时候	ysh	1
 一直	yv	0
 一种	yv	0
 一致	yv	0
@@ -115433,7 +115433,7 @@ U盘	upj
 并不是	bbs
 棒棒糖	bbt
 半边天	bbt
-并不是	bbu
+并不是	bbu	1
 比不上	bbu
 摆摆手	bbu
 不变式	bbu
@@ -115453,7 +115453,7 @@ U盘	upj
 不错了	bcl
 冰醋酸	bcs
 波茨坦	bct
-不存在	bcz
+不存在	bcz	1
 不对啊	bda
 不得不	bdb
 八斗才	bdc
@@ -115465,7 +115465,7 @@ U盘	upj
 白癜风	bdf
 白大褂	bdg
 不定根	bdg
-本地化	bdh
+本地化	bdh	1
 北戴河	bdh
 北大荒	bdh
 憋得慌	bdh
@@ -115618,7 +115618,7 @@ U盘	upj
 报警器	bjq
 不尽然	bjr
 北京人	bjr
-北京市	bju
+北京市	bju	2
 绊脚石	bju
 百家姓	bjx
 八角形	bjx
@@ -115687,7 +115687,7 @@ U盘	upj
 不买账	bmv
 北美洲	bmv
 保密性	bmx
-并没有	bmy
+并没有	bmy	1
 不满意	bmy
 兵马俑	bmy
 不能啊	bna
@@ -115700,7 +115700,7 @@ U盘	upj
 编年体	bnt
 白内障	bnv
 不能有	bny
-不能用	bny
+不能用	bny	1
 百衲衣	bny
 白娘子	bnz
 不能在	bnz
@@ -115741,9 +115741,9 @@ U盘	upj
 包青天	bqt
 白鳍豚	bqt
 并且是	bqu
-不起眼	bqy
+不起眼	bqy	2
 不情愿	bqy
-标签页	bqy
+标签页	bqy	1
 版权页	bqy
 百日草	brc
 不人道	brd
@@ -115792,7 +115792,7 @@ U盘	upj
 变态啊	bta
 比特币	btb
 宝塔菜	btc
-不停地	btd
+不停地	btd	2
 不太懂	btd
 拜天地	btd
 白天鹅	bte
@@ -115893,7 +115893,7 @@ U盘	upj
 保温杯	bwb
 霸王餐	bwc
 保温层	bwc
-不稳定	bwd
+不稳定	bwd	1
 北温带	bwd
 鲍威尔	bwe
 被窝儿	bwe
@@ -116079,7 +116079,7 @@ U盘	upj
 磁化水	chu
 词汇学	chx
 存车处	cii
-存储卡	cik
+存储卡	cik	1
 材积表	cjb
 粗加工	cjg
 才几个	cjg
@@ -116140,7 +116140,7 @@ U盘	upj
 醋坛子	ctz
 菜摊子	ctz
 次声波	cub
-测试版	cub
+测试版	cub	1
 草珊瑚	cuh
 菜市场	cui
 藏书楼	cul
@@ -116435,7 +116435,7 @@ U盘	upj
 多面体	dmt
 多面手	dmu
 大拇指	dmv
-大模型	dmx
+大模型	dmx	1
 挡泥板	dnb
 等你到	dnd
 电脑端	dnd
@@ -116461,7 +116461,7 @@ U盘	upj
 大谱儿	dpe
 电瓶车	dpi
 得票率	dpl
-大屏幕	dpm
+大屏幕	dpm	1
 肚皮舞	dpw
 地平线	dpx
 大气层	dqc
@@ -116637,7 +116637,7 @@ U盘	upj
 呆小症	dxv
 定心丸	dxw
 大猩猩	dxx
-大小写	dxx
+大小写	dxx	1
 短消息	dxx
 大西洋	dxy
 东乡族	dxz
@@ -116897,7 +116897,7 @@ U盘	upj
 防化兵	fhb
 服化道	fhd
 复合肥	fhf
-符号串	fhi
+符号串	fhi	1
 肺活量	fhl
 防护林	fhl
 防火墙	fhq
@@ -117089,12 +117089,12 @@ U盘	upj
 反质子	fvz
 服务部	fwb
 方位词	fwc
-服务端	fwd
+服务端	fwd	1
 俯卧撑	fwi
 蜂王浆	fwj
 蜂窝煤	fwm
 犯为难	fwn
-服务器	fwq
+服务器	fwq	1
 防污染	fwr
 防卫厅	fwt
 发完贴	fwt
@@ -117490,9 +117490,9 @@ git	git
 关系户	gxh
 肝吸虫	gxi
 干血浆	gxj
-高效率	gxl
+高效率	gxl	2
 公信力	gxl
-更新了	gxl
+更新了	gxl	1
 高性能	gxn
 感谢你	gxn
 革新派	gxp
@@ -117546,15 +117546,15 @@ git	git
 工作服	gzf
 够资格	gzg
 干燥剂	gzj
-工作量	gzl
+工作量	gzl	1
 骨子里	gzl
 瓜子脸	gzl
 工作面	gzm
 干燥器	gzq
-工作日	gzr
+工作日	gzr	1
 瓜子仁	gzr
 高姿态	gzt
-工作室	gzu
+工作室	gzu	1
 工作上	gzu
 刽子手	gzu
 工作者	gzv
@@ -117766,8 +117766,8 @@ git	git
 黑龙潭	hlt
 昏了头	hlt
 花露水	hlu
-行列式	hlu
-互联网	hlw
+行列式	hlu	1
+互联网	hlw	1
 好莱坞	hlw
 合理性	hlx
 毫米波	hmb
@@ -118297,7 +118297,7 @@ git	git
 绝不是	jbs
 锦标赛	jbs
 吉布提	jbt
-基本上	jbu
+基本上	jbu	1
 记不住	jbv
 架不住	jbv
 禁不住	jbv
@@ -118565,7 +118565,7 @@ git	git
 几千年	jqn
 剧情片	jqp
 静悄悄	jqq
-机器人	jqr
+机器人	jqr	1
 精气神	jqu
 金雀山	jqu
 进取心	jqx
@@ -118576,10 +118576,10 @@ git	git
 加热炉	jrl
 假如说	jru
 尽人事	jru
-兼容性	jrx
+兼容性	jrx	1
 金融业	jry
 加速泵	jsb
-加速度	jsd
+加速度	jsd	1
 集散地	jsd
 加塞儿	jse
 绢丝纺	jsf
@@ -118737,7 +118737,7 @@ git	git
 看得懂	kdd
 空荡荡	kdd
 看得惯	kdg
-肯定会	kdh
+肯定会	kdh	1
 看得出	kdi
 苦丁茶	kdi
 肯德基	kdj
@@ -118791,7 +118791,7 @@ git	git
 跨行业	khy
 葵花籽	khz
 开场白	kib
-课程表	kib
+课程表	kib	1
 快车道	kid
 考察队	kid
 扛长工	kig
@@ -118903,7 +118903,7 @@ git	git
 卡住了	kvl
 控制论	kvl
 空置率	kvl
-扩展名	kvm
+扩展名	kvm	1
 抗震棚	kvp
 勘误表	kwb
 开胃菜	kwc
@@ -119082,7 +119082,7 @@ git	git
 拉祜族	lhz
 里程碑	lib
 旅差费	lif
-流程图	lit
+流程图	lit	1
 廉价版	ljb
 垃圾袋	ljd
 落脚点	ljd
@@ -119503,7 +119503,7 @@ git	git
 明明是	mmu
 每秒钟	mmv
 命名为	mmw
-密码学	mmx
+密码学	mmx	1
 毛毛雨	mmy
 没面子	mmz
 明明在	mmz
@@ -119754,7 +119754,7 @@ git	git
 弄错了	ncl
 女厕所	ncs
 男厕所	ncs
-内存条	nct
+内存条	nct	1
 脑电波	ndb
 难得的	ndd
 拿大顶	ndd
@@ -120193,7 +120193,7 @@ git	git
 排水闸	puv
 普适性	pux
 平装本	pvb
-配置表	pvb
+配置表	pvb	1
 袍罩儿	pve
 偏振光	pvg
 破折号	pvh
@@ -121279,7 +121279,7 @@ SD卡	sdk
 太帅了	tul
 调试器	tuq
 特殊性	tux
-提示音	tuy
+提示音	tuy	1
 团支部	tvb
 土政策	tvc
 天知道	tvd
@@ -121360,7 +121360,7 @@ SD卡	sdk
 椭圆形	tyx
 通用性	tyx
 统一性	tyx
-投影仪	tyy
+投影仪	tyy	1
 同音字	tyz
 投资额	tze
 屠宰场	tzi
@@ -121497,7 +121497,7 @@ SD卡	sdk
 世界观	ujg
 十几个	ujg
 手机号	ujh
-时间戳	uji
+时间戳	uji	1
 审计局	ujj
 数据库	ujk
 睡觉了	ujl
@@ -121507,12 +121507,12 @@ SD卡	sdk
 十几岁	ujs
 十九岁	ujs
 神经痛	ujt
-实际上	uju
+实际上	uju	1
 试金石	uju
 手机上	uju
 石家庄	ujv
-十进制	ujv
-上进心	ujx
+十进制	ujv	1
+上进心	ujx	2
 世界性	ujx
 时刻表	ukb
 顺口溜	ukl
@@ -121633,7 +121633,7 @@ SD卡	sdk
 神枪手	uqu
 双曲线	uqx
 杀人案	ura
-输入法	urf
+输入法	urf	1
 说人话	urh
 双人床	uri
 双刃剑	urj
@@ -122083,9 +122083,9 @@ SD卡	sdk
 沼气池	vqi
 中秋节	vqj
 中情局	vqj
-站起来	vql
+站起来	vql	2
 正确率	vql
-准确率	vql
+准确率	vql	1
 找窍门	vqm
 中青年	vqn
 转圈圈	vqq
@@ -122367,11 +122367,11 @@ SD卡	sdk
 微程序	wix
 无衬线	wix
 文昌鱼	wiy
-微积分	wjf
+微积分	wjf	1
 微架构	wjg
 文件夹	wjj
 忘记了	wjl
-文件名	wjm
+文件名	wjm	1
 万金油	wjy
 伪君子	wjz
 我看看	wkk
@@ -122839,7 +122839,7 @@ SD卡	sdk
 洗理费	xlf
 修理工	xlg
 心里话	xlh
-小狼毫	xlh
+小狼毫	xlh	1
 修理厂	xli
 行李卷	xlj
 小两口	xlk
@@ -122888,7 +122888,7 @@ SD卡	sdk
 小企鹅	xqe
 享清福	xqf
 小气鬼	xqg
-想清楚	xqi
+想清楚	xqi	1
 向前看	xqk
 想起来	xql
 想起了	xql
@@ -122908,7 +122908,7 @@ SD卡	sdk
 虚荣心	xrx
 硝酸铵	xsa
 相思病	xsb
-相似度	xsd
+相似度	xsd	1
 小嗓儿	xse
 泄私愤	xsf
 小时候	xsh
@@ -122931,7 +122931,7 @@ SD卡	sdk
 信天翁	xtw
 先天性	xtx
 凶杀案	xua
-小数点	xud
+小数点	xud	1
 销售额	xue
 刑事犯	xuf
 小时候	xuh
@@ -123002,7 +123002,7 @@ SD卡	sdk
 新鲜感	xxg
 学习机	xxj
 想象力	xxl
-信息量	xxl
+信息量	xxl	1
 新西兰	xxl
 谢谢你	xxn
 小学生	xxu
@@ -123084,7 +123084,7 @@ SD卡	sdk
 也不能	ybn
 又不能	ybn
 要不然	ybr
-也不是	ybs
+也不是	ybs	1
 又不是	ybs
 也不算	ybs
 也不太	ybt
@@ -123255,7 +123255,7 @@ SD卡	sdk
 雅加达	yjd
 一句话	yjh
 一家人	yjr
-研究所	yjs
+研究所	yjs	1
 一件事	yju
 有件事	yju
 一键式	yju
@@ -123418,7 +123418,7 @@ SD卡	sdk
 英特尔	yte
 月头儿	yte
 以太坊	ytf
-研讨会	yth
+研讨会	yth	1
 一头沉	yti
 一堂课	ytk
 一条路	ytl
@@ -123433,7 +123433,7 @@ SD卡	sdk
 于是乎	yuh
 应声虫	yui
 一瞬间	yuj
-右上角	yuj
+右上角	yuj	1
 袁世凯	yuk
 鸭舌帽	yum
 艺术性	yux
@@ -123606,9 +123606,9 @@ SD卡	sdk
 再不然	zbr
 走不通	zbt
 自白书	zbu
-坐不住	zbv
+坐不住	zbv	2
 座标轴	zbv
-再不行	zbx
+再不行	zbx	2
 座标系	zbx
 赞比亚	zby
 在不在	zbz
@@ -123908,7 +123908,7 @@ SD卡	sdk
 做一些	zyx
 做一下	zyx
 自由泳	zyy
-作用域	zyy
+作用域	zyy	1
 总医院	zyy
 怎样做	zyz
 坐月子	zyz
@@ -125183,7 +125183,7 @@ SD卡	sdk
 不仅让	bjr
 半决赛	bjs
 班集体	bjt
-不就是	bju
+不就是	bju	1
 不急着	bjv
 比较晚	bjw
 不间歇	bjx
@@ -125464,14 +125464,14 @@ SD卡	sdk
 此案中	cav
 才安心	cax
 才安逸	cay
-此版本	cbb
+此版本	cbb	1
 葱白儿	cbe
 此部分	cbf
 才不管	cbg
 猜不出	cbi
 才比较	cbj
 从不看	cbk
-侧边栏	cbl
+侧边栏	cbl	1
 从表面	cbm
 才不能	cbn
 才不怕	cbp
@@ -125665,7 +125665,7 @@ SD卡	sdk
 参考值	ckv
 参考物	ckw
 参考下	ckx
-才可以	cky
+才可以	cky	1
 财会字	ckz
 才来啊	cla
 侧栏儿	cle
@@ -125850,7 +125850,7 @@ SD卡	sdk
 仓山区	cuq
 词输入	cur
 慈善赛	cus
-测试题	cut
+测试题	cut	1
 从书中	cuv
 存水弯	cuw
 从属性	cux
@@ -126239,7 +126239,7 @@ SD卡	sdk
 大篇幅	dpf
 打屁股	dpg
 大排行	dph
-单片机	dpj
+单片机	dpj	1
 打扑克	dpk
 大批量	dpl
 戴佩妮	dpn
@@ -126284,7 +126284,7 @@ SD卡	sdk
 对人民	drm
 当然能	drn
 当然怕	drp
-电容器	drq
+电容器	drq	1
 但仍然	drr
 电热丝	drs
 当然是	dru
@@ -126352,7 +126352,7 @@ SD卡	sdk
 都支持	dvi
 地震局	dvj
 盯着看	dvk
-到这里	dvl
+到这里	dvl	1
 都这么	dvm
 都只能	dvn
 等着哦	dvo
@@ -126387,7 +126387,7 @@ SD卡	sdk
 典型的	dxd
 大小额	dxe
 灯下黑	dxh
-多线程	dxi
+多线程	dxi	1
 大小姐	dxj
 多学科	dxk
 大项目	dxm
@@ -126400,7 +126400,7 @@ SD卡	sdk
 的行为	dxw
 多想想	dxx
 都需要	dxy
-到现在	dxz
+到现在	dxz	1
 第一案	dya
 都有点	dyd
 打佯儿	dye
@@ -127033,7 +127033,7 @@ SD卡	sdk
 分发给	ffg
 凡符合	ffh
 防腐厂	ffi
-负反馈	ffk
+负反馈	ffk	1
 发福利	ffl
 方法名	ffm
 福法纳	ffn
@@ -127340,7 +127340,7 @@ SD卡	sdk
 副市长	fuv
 附属物	fuw
 发烧友	fuy
-发生在	fuz
+发生在	fuz	1
 分钟啊	fva
 反正比	fvb
 分主次	fvc
@@ -127376,7 +127376,7 @@ SD卡	sdk
 范围内	fwn
 番外篇	fwp
 反胃酸	fws
-服务商	fwu
+服务商	fwu	1
 放我这	fwv
 范围为	fww
 发我下	fwx
@@ -127605,12 +127605,12 @@ SD卡	sdk
 贯穿于	giy
 更充足	giz
 宫颈癌	gja
-工具包	gjb
+工具包	gjb	1
 感觉到	gjd
 过劲儿	gje
 国际法	gjf
 钢结构	gjg
-国际化	gjh
+国际化	gjh	1
 甘家口	gjk
 工具栏	gjl
 郭敬明	gjm
@@ -127619,7 +127619,7 @@ SD卡	sdk
 高架桥	gjq
 冠军赛	gjs
 过几天	gjt
-估计是	gju
+估计是	gju	1
 攻击者	gjv
 归结为	gjw
 工具箱	gjx
@@ -127647,7 +127647,7 @@ SD卡	sdk
 赶快走	gkz
 过来啊	gla
 哥伦布	glb
-管理层	glc
+管理层	glc	1
 过来的	gld
 狗链儿	gle
 过路费	glf
@@ -127659,7 +127659,7 @@ SD卡	sdk
 够了吗	glm
 关了哦	glo
 更离谱	glp
-管理器	glq
+管理器	glq	1
 过劳死	gls
 给了他	glt
 公里数	glu
@@ -127744,7 +127744,7 @@ SD卡	sdk
 歌瑞尔	gre
 干热风	grf
 感染过	grg
-该如何	grh
+该如何	grh	1
 观日出	gri
 该软件	grj
 甘荣坤	grk
@@ -127777,7 +127777,7 @@ SD卡	sdk
 戈森斯	gss
 告诉他	gst
 高素质	gsv
-告诉我	gsw
+告诉我	gsw	1
 姑苏行	gsx
 给所有	gsy
 乖孙子	gsz
@@ -127825,7 +127825,7 @@ SD卡	sdk
 公正的	gvd
 高招儿	gve
 高脂肪	gvf
-更直观	gvg
+更直观	gvg	1
 公证处	gvi
 干着急	gvj
 高真空	gvk
@@ -127843,7 +127843,7 @@ SD卡	sdk
 高中组	gvz
 给我啊	gwa
 公务舱	gwc
-更稳定	gwd
+更稳定	gwd	1
 港味儿	gwe
 更无法	gwf
 给我个	gwg
@@ -127904,7 +127904,7 @@ SD卡	sdk
 构造出	gzi
 给自己	gzj
 工作狂	gzk
-该怎么	gzm
+该怎么	gzm	1
 挂在那	gzn
 广字旁	gzp
 构造器	gzq
@@ -127984,7 +127984,7 @@ SD卡	sdk
 很多种	hdv
 回答我	hdw
 很多下	hdx
-宏定义	hdy
+宏定义	hdy	1
 坏点子	hdz
 好饿啊	hea
 虎耳草	hec
@@ -128027,7 +128027,7 @@ SD卡	sdk
 划分为	hfw
 会发现	hfx
 核反应	hfy
-很复杂	hfz
+很复杂	hfz	1
 好贵啊	hga
 喝个饱	hgb
 或干脆	hgc
@@ -128083,7 +128083,7 @@ SD卡	sdk
 合唱团	hit
 会产生	hiu
 会成为	hiw
-会出现	hix
+会出现	hix	1
 还处在	hiz
 行家啊	hja
 回家吧	hjb
@@ -128158,14 +128158,14 @@ SD卡	sdk
 很迷茫	hmm
 还没能	hmn
 还没谱	hmp
-很明确	hmq
+很明确	hmq	1
 还没人	hmr
 还没算	hms
 海绵体	hmt
 还没试	hmu
 昏迷中	hmv
 还没完	hmw
-还没有	hmy
+还没有	hmy	1
 很满足	hmz
 好难啊	hna
 好牛逼	hnb
@@ -128260,7 +128260,7 @@ SD卡	sdk
 还算个	hsg
 会损害	hsh
 换算成	hsi
-花时间	hsj
+花时间	hsj	1
 黑森林	hsl
 画素描	hsm
 磺酸钠	hsn
@@ -128374,7 +128374,7 @@ SD卡	sdk
 好心疼	hxt
 画下妆	hxv
 还希望	hxw
-还需要	hxy
+还需要	hxy	1
 好远啊	hya
 换一次	hyc
 好一点	hyd
@@ -128481,7 +128481,7 @@ SD卡	sdk
 超次元	icy
 储存在	icz
 抄答案	ida
-充电宝	idb
+充电宝	idb	1
 吃大餐	idc
 吃得惯	idg
 差得很	idh
@@ -128614,7 +128614,7 @@ SD卡	sdk
 吃鸡啊	ija
 常见病	ijb
 持久层	ijc
-常见的	ijd
+常见的	ijd	1
 成交额	ije
 冲击法	ijf
 抄家伙	ijh
@@ -128835,7 +128835,7 @@ SD卡	sdk
 长沙市	iuu
 传说中	iuv
 出售物	iuw
-传输线	iux
+传输线	iux	1
 产生于	iuy
 尝试做	iuz
 沉重啊	iva
@@ -128861,7 +128861,7 @@ SD卡	sdk
 抽支烟	ivy
 出疹子	ivz
 吃完啊	iwa
-纯文本	iwb
+纯文本	iwb	1
 吃我醋	iwc
 车尾灯	iwd
 臭味儿	iwe
@@ -128879,7 +128879,7 @@ SD卡	sdk
 储物室	iwu
 查违章	iwv
 成为我	iww
-查文献	iwx
+查文献	iwx	1
 纯文字	iwz
 重新爱	ixa
 吃西餐	ixc
@@ -128995,7 +128995,7 @@ SD卡	sdk
 几点啊	jda
 假的吧	jdb
 莙荙菜	jdc
-简单的	jdd
+简单的	jdd	1
 聚堆儿	jde
 鉴定费	jdf
 见到过	jdg
@@ -129053,7 +129053,7 @@ SD卡	sdk
 就干脆	jgc
 见过的	jgd
 加工费	jgf
-结构化	jgh
+结构化	jgh	1
 就感觉	jgj
 警告框	jgk
 叫过来	jgl
@@ -129280,7 +129280,7 @@ SD卡	sdk
 教唆犯	jsf
 就是个	jsg
 金丝猴	jsh
-计算出	jsi
+计算出	jsi	1
 金穗卡	jsk
 加什么	jsm
 就算能	jsn
@@ -129288,7 +129288,7 @@ SD卡	sdk
 加速器	jsq
 急死人	jsr
 计算所	jss
-计算题	jst
+计算题	jst	1
 假斯文	jsw
 就是想	jsx
 就算有	jsy
@@ -129301,7 +129301,7 @@ SD卡	sdk
 镜头盖	jtg
 几天后	jth
 就提出	jti
-据统计	jtj
+据统计	jtj	1
 静态库	jtk
 几天来	jtl
 叫他们	jtm
@@ -129424,7 +129424,7 @@ SD卡	sdk
 就怎么	jzm
 就在那	jzn
 饺子皮	jzp
-加载器	jzq
+加载器	jzq	1
 就自然	jzr
 均赠送	jzs
 加载条	jzt
@@ -129600,7 +129600,7 @@ SD卡	sdk
 看看啊	kka
 看看吧	kkb
 坑口村	kkc
-可靠的	kkd
+可靠的	kkd	1
 考科二	kke
 开口饭	kkf
 开口跪	kkg
@@ -129807,7 +129807,7 @@ SD卡	sdk
 可是他	kut
 开始时	kuu
 可是我	kuw
-可实现	kux
+可实现	kux	1
 可是要	kuy
 开始做	kuz
 扩展槽	kvc
@@ -129839,7 +129839,7 @@ SD卡	sdk
 快完工	kwg
 开完会	kwh
 可完成	kwi
-库文件	kwj
+库文件	kwj	1
 可我看	kwk
 看我们	kwm
 矿物泥	kwn
@@ -129969,7 +129969,7 @@ SD卡	sdk
 蓝底儿	lde
 懒得搞	ldg
 累得慌	ldh
-锂电池	ldi
+锂电池	ldi	1
 懒得看	ldk
 领导们	ldm
 拉大片	ldp
@@ -131064,7 +131064,7 @@ SD卡	sdk
 能控制	nkv
 牛客网	nkw
 内科学	nkx
-你可以	nky
+你可以	nky	1
 拿筷子	nkz
 你来啊	nla
 你来吧	nlb
@@ -131951,7 +131951,7 @@ SD卡	sdk
 培养出	pyi
 培养基	pyj
 排烟口	pyk
-偏移量	pyl
+偏移量	pyl	1
 朋友们	pym
 皮亚诺	pyn
 彭养鸥	pyo
@@ -132579,7 +132579,7 @@ SD卡	sdk
 如果这	rgv
 让给我	rgw
 如果想	rgx
-如果有	rgy
+如果有	rgy	1
 如果在	rgz
 然后按	rha
 然后把	rhb
@@ -132673,7 +132673,7 @@ SD卡	sdk
 人力柱	rlv
 惹了我	rlw
 热力学	rlx
-软路由	rly
+软路由	rly	1
 惹娄子	rlz
 人命案	rma
 人名册	rmc
@@ -133076,7 +133076,7 @@ SD卡	sdk
 三间房	sjf
 手机号	sjh
 三脚架	sjj
-数据库	sjk
+数据库	sjk	1
 三角恋	sjl
 三姐妹	sjm
 算计你	sjn
@@ -134048,7 +134048,7 @@ SD卡	sdk
 设计费	ujf
 时间长	uji
 世界级	ujj
-时间内	ujn
+时间内	ujn	1
 睡觉哦	ujo
 时间片	ujp
 睡觉去	ujq
@@ -134140,7 +134140,7 @@ SD卡	sdk
 审判长	upv
 食品网	upw
 双氰胺	uqa
-申请表	uqb
+申请表	uqb	1
 上千次	uqc
 杀千刀	uqd
 砂浅儿	uqe
@@ -134341,7 +134341,7 @@ SD卡	sdk
 专案组	vaz
 真棒啊	vba
 真不饿	vbe
-这部分	vbf
+这部分	vbf	1
 真不该	vbg
 找不出	vbi
 睁不开	vbk
@@ -134366,7 +134366,7 @@ SD卡	sdk
 注册号	vch
 注册处	vci
 这才叫	vcj
-主仓库	vck
+主仓库	vck	1
 注册了	vcl
 这才能	vcn
 中彩票	vcp
@@ -134470,18 +134470,18 @@ SD卡	sdk
 这会儿	vhe
 转会费	vhf
 这很好	vhh
-转换成	vhi
+转换成	vhi	1
 折后价	vhj
 找回来	vhl
 张惠妹	vhm
 中华女	vhn
 中华牌	vhp
-转换器	vhq
+转换器	vhq	1
 这伙人	vhr
 真好听	vht
 这还是	vhu
 指挥者	vhv
-转换为	vhw
+转换为	vhw	1
 这或许	vhx
 这还用	vhy
 直肠癌	via
@@ -134714,7 +134714,7 @@ SD卡	sdk
 这时候	vuh
 折射出	vui
 植树节	vuj
-知识库	vuk
+知识库	vuk	1
 展示了	vul
 这说明	vum
 这是哪	vun
@@ -135027,7 +135027,7 @@ SD卡	sdk
 违禁品	wjp
 玩具枪	wjq
 我居然	wjr
-文件锁	wjs
+文件锁	wjs	1
 玩几天	wjt
 我就是	wju
 文件中	wjv
@@ -135157,7 +135157,7 @@ SD卡	sdk
 完全是	wqu
 我去找	wqv
 我去问	wqw
-无权限	wqx
+无权限	wqx	1
 未启用	wqy
 往前走	wqz
 我热爱	wra
@@ -135368,7 +135368,7 @@ SD卡	sdk
 小阿姨	xay
 小矮子	xaz
 心不安	xba
-新版本	xbb
+新版本	xbb	1
 心不烦	xbf
 先不管	xbg
 下班没	xbm
@@ -135450,7 +135450,7 @@ SD卡	sdk
 香干儿	xge
 先给个	xgg
 修改好	xgh
-修改成	xgi
+修改成	xgi	1
 洗干净	xgj
 小改款	xgk
 西瓜皮	xgp
@@ -135629,7 +135629,7 @@ SD卡	sdk
 新品种	xpv
 小品文	xpw
 小螃蟹	xpx
-芯片组	xpz
+芯片组	xpz	1
 稀奇啊	xqa
 新起点	xqd
 瞎起哄	xqh
@@ -135660,7 +135660,7 @@ SD卡	sdk
 信任票	xrp
 鲜肉色	xrs
 渲染图	xrt
-显然是	xru
+显然是	xru	1
 新任务	xrw
 显然有	xry
 小日子	xrz
@@ -135767,7 +135767,7 @@ SD卡	sdk
 显现出	xxi
 相衔接	xxj
 想想看	xxk
-新项目	xxm
+新项目	xxm	1
 谢谢哦	xxo
 徐小平	xxp
 肖像权	xxq
@@ -135793,7 +135793,7 @@ SD卡	sdk
 嫌疑人	xyr
 小丫头	xyt
 向右转	xyv
-校园网	xyw
+校园网	xyw	1
 下一页	xyy
 小院子	xyz
 瞎子啊	xza
@@ -135921,7 +135921,7 @@ SD卡	sdk
 雅戈尔	yge
 荧光粉	ygf
 应该够	ygg
-应该会	ygh
+应该会	ygh	1
 与顾客	ygk
 要过来	ygl
 应该没	ygm
@@ -135992,7 +135992,7 @@ SD卡	sdk
 演技派	yjp
 要加强	yjq
 与家庭	yjt
-研究生	yju
+研究生	yju	1
 研究者	yjv
 有机物	yjw
 研究员	yjy
@@ -136135,7 +136135,7 @@ SD卡	sdk
 一日游	yry
 有人在	yrz
 意思啊	ysa
-压缩包	ysb
+压缩包	ysb	1
 腌酸菜	ysc
 有三大	ysd
 一丝儿	yse
@@ -136193,7 +136193,7 @@ SD卡	sdk
 仪式上	yuu
 一生中	yuv
 羊膻味	yuw
-要实现	yux
+要实现	yux	1
 要使用	yuy
 摇骰子	yuz
 一直按	yva
@@ -136455,7 +136455,7 @@ SD卡	sdk
 再出个	zig
 在窗户	zih
 造船厂	zii
-最常见	zij
+最常见	zij	1
 在窗口	zik
 造成了	zil
 在充满	zim
@@ -194759,8 +194759,8 @@ QQ群	qqqp
 唯一	wyi
 吸附	xif
 旋即	xje
-向量	xlo
-线程	xmi
+向量	xlo	1
+线程	xmi	1
 现实	xub
 也能	yen
 一份	yff
@@ -194777,7 +194777,7 @@ QQ群	qqqp
 咋了	zal
 阿里	ali
 北京	bej
-编程	bmi
+编程	bmi	1
 遍历	bml
 濒临	bnl
 不过	bug
@@ -194935,7 +194935,7 @@ QQ群	qqqp
 万灵药	wly	
 你看一下	nkyx	
 备用机	byj	
-保研率	byl	
+保研率	byl	1
 妳	ninx	1
 智慧东大	vhda	
 有的	yd	
@@ -198595,10 +198595,10 @@ P站	pvj	0
 矽	ocsi	0
 鿬	octs	0
 爱奇艺	aqy	0
-安装包	avb	0
+安装包	avb	1
 安慰剂	awj	0
 氨溴索	axs	0
-版本号	bbh	0
+版本号	bbh	1
 不保险	bbx	0
 并发症	bfv	0
 不敢不	bgb	0
@@ -198619,7 +198619,7 @@ P站	pvj	0
 不让人	brr	0
 不认人	brr	0
 不是很	bsh	0
-不同的	btd	0
+不同的	btd	1
 标题党	btd	0
 不透风	btf	0
 标题栏	btl	0
@@ -198655,7 +198655,7 @@ CD机	cdj	0
 低龄化	dlh	0
 打篮球	dlq	0
 达美乐	dml	0
-多模态	dmt	0
+多模态	dmt	1
 短平快	dpk	0
 动起来	dql	0
 短期内	dqn	0
@@ -198742,9 +198742,9 @@ Excel	eks	0
 功能机	gnj	0
 跟你讲	gnj	0
 甘特图	gtt	0
-格式化	guh	0
+格式化	guh	1
 公式化	guh	0
-更需要	gxy	0
+更需要	gxy	1
 管弦乐	gxy	0
 蝴蝶结	hdj	0
 好感度	hgd	0
@@ -198754,7 +198754,7 @@ Excel	eks	0
 候选框	hxk	0
 候选项	hxx	0
 黑衣人	hyr	0
-横坐标	hzb	0
+横坐标	hzb	1
 很糟糕	hzg	0
 孩子们	hzm	0
 出错了	icl	0
@@ -198791,7 +198791,7 @@ Excel	eks	0
 健康险	jkx	0
 近邻宝	jlb	0
 家里蹲	jld	0
-交流电	jld	0
+交流电	jld	1
 交流会	jlh	0
 交流团	jlt	0
 截了图	jlt	0
@@ -198809,7 +198809,7 @@ Excel	eks	0
 金银花	jyh	0
 基因组	jyz	0
 尖子班	jzb	0
-极坐标	jzb	0
+极坐标	jzb	1
 就走了	jzl	0
 镜子里	jzl	0
 间奏曲	jzq	0
@@ -198835,7 +198835,7 @@ Keynote	knt	0
 克苏鲁	ksl	0
 开塞露	ksl	0
 快速路	ksl	0
-控制器	kvq	0
+控制器	kvq	1
 凯旋门	kxm	0
 抗氧化	kyh	0
 可预见	kyj	0
@@ -199013,7 +199013,7 @@ PVP	pvp	0
 算得上	sdu	0
 送分题	sft	0
 时间差	sji	0
-随机数	sju	0
+随机数	sju	1
 时间线	sjx	0
 斯拉夫	slf	0
 赛马场	smi	0
@@ -199026,14 +199026,14 @@ PVP	pvp	0
 同盟国	tmg	0
 甜甜圈	ttq	0
 天梯图	ttt	0
-提示词	tuc	0
+提示词	tuc	1
 同质化	tvd	0
 调味包	twb	0
 首班车	ubi	0
 生活区	uhq	0
-时间点	ujd	0
+时间点	ujd	1
 时间差	uji	0
-时间线	ujx	0
+时间线	ujx	1
 数据线	ujx	0
 疏离感	ulg	0
 数量级	ulj	0
@@ -199054,7 +199054,7 @@ PVP	pvp	0
 之类的	vld	0
 直流电	vld	0
 主理人	vlr	0
-智能体	vnt	0
+智能体	vnt	1
 正确性	vqx	0
 状态下	vtx	0
 主体性	vtx	0
@@ -199079,7 +199079,7 @@ Word	wrd	0
 小红点	xhd	0
 相抗衡	xkh	0
 下课后	xkh	0
-小括号	xkh	0
+小括号	xkh	1
 下课铃	xkl	0
 辛苦你	xkn	0
 幸亏我	xkw	0
@@ -199101,7 +199101,7 @@ Word	wrd	0
 氧化剂	yhj	0
 月活量	yhl	0
 已处理	yil	0
-也就是	yje	0
+也就是	yje	1
 颜料盒	ylh	0
 硬链接	ylj	0
 阴谋论	yml	0
@@ -199112,18 +199112,18 @@ Word	wrd	0
 有危险	ywx	0
 于无形	ywx	0
 遭不住	zbv	0
-坐标轴	zbv	0
-坐标系	zbx	0
+坐标轴	zbv	1
+坐标系	zbx	1
 遭到了	zdl	0
 组合子	zhz	0
 自控力	zkl	0
-纵坐标	zzb	0
+纵坐标	zzb	1
 
 #----------魔然简体固定表增量（20261219）----------#
 # rimeinn/rime-moran 0a51643，CC-BY-SA 4.0+，新增作者 吾因孰。
 # 仅补充未收录的词，双字词转小鹤双拼，沿用原表排序和零权重。
 菜薹	cdtd	0
-分类讨论	fltl	0
+分类讨论	fltl	1
 夫妻共同财产	fqgi	0
 夫妻共同债务	fqgv	0
 隔空投送	gkts	0
@@ -199140,16 +199140,16 @@ Word	wrd	0
 选填	xrtm	0
 心生爱慕	xuam	0
 眩晕瘫坐	xytz	0
-菜单栏	cdl	0
-错误码	cwm	0
-工具链	gjl	0
-工具条	gjt	0
+菜单栏	cdl	1
+错误码	cwm	1
+工具链	gjl	1
+工具条	gjt	1
 接地气	jdq	0
 立方根	lfg	0
 破壁机	pbj	0
 拼好饭	phf	0
 酸菜鱼	scy	0
 中间态	vjt	0
-状态码	vtm	0
+状态码	vtm	1
 榨汁机	vvj	0
 西兰花	xlh	0
