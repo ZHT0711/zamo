@@ -1,0 +1,97 @@
+# encoding: utf-8
+---
+recipe:
+  Rx: ZHT0711/zamo
+  args:
+  description: >-
+    Install Zamo Rime configuration (小鹤双拼 + 墨奇辅助码 + 万象词库),
+    including starter custom patches, custom_phrase.txt, and lua/data/tips_user.txt.
+    For routine updates on an existing installation, use ZHT0711/zamo:update instead.
+
+install_files: >-
+  default.yaml
+  default.custom.yaml
+  moran.yaml
+  moran_charset.dict.yaml
+  moran_charset.schema.yaml
+  moran_defs.yaml
+  moran_fixed.custom.yaml
+  moran_fixed.schema.yaml
+  moran_fixed_simp.dict.yaml
+  weasel.custom.yaml
+  zamo_algebra.yaml
+  zamo_chaifen.dict.yaml
+  zamo_chaifen.schema.yaml
+  zamo_english.dict.yaml
+  zamo_english.schema.yaml
+  zamo_mixedcode.dict.yaml
+  zamo_mixedcode.schema.yaml
+  zamo_pro.custom.yaml
+  zamo_pro.dict.yaml
+  zamo_pro.schema.yaml
+  zamo_reverse.dict.yaml
+  zamo_reverse.schema.yaml
+  zamo_symbols.yaml
+  custom_phrase.txt
+  dicts/cn&en.dict.yaml
+  dicts/cuoyin.pro.dict.yaml
+  dicts/diming.pro.dict.yaml
+  dicts/duoyin.pro.dict.yaml
+  dicts/fangyan.pro.dict.yaml
+  dicts/huaxue.pro.dict.yaml
+  dicts/jichu.pro.dict.yaml
+  dicts/lianxiang.pro.dict.yaml
+  dicts/mingren.pro.dict.yaml
+  dicts/moqi_moe.dict.yaml
+  dicts/renming.pro.dict.yaml
+  dicts/shici.pro.dict.yaml
+  dicts/taifeng.pro.dict.yaml
+  dicts/wuzhong.pro.dict.yaml
+  dicts/yaopin.pro.dict.yaml
+  dicts/yiren.pro.dict.yaml
+  dicts/yixue.pro.dict.yaml
+  dicts/zi.pro.dict.yaml
+  lua/aux_code/ZRM_Aux-code.txt
+  lua/data/tips_show.txt
+  lua/data/tips_user.txt
+  lua/lib/bit.lua
+  lua/lib/ring_cache.lua
+  lua/lib/userdb.lua
+  lua/moran.lua
+  lua/moran/moran_charset_filter.lua
+  lua/moran/moran_english.lua
+  lua/moran/moran_hint_filter.lua
+  lua/moran/moran_ijrq_filter.lua
+  lua/moran/moran_pin.lua
+  lua/moran/moran_processor.lua
+  lua/moran/moran_reorder_filter.lua
+  lua/mylua/aux_code.lua
+  lua/mylua/mixed_V.lua
+  lua/mylua/partial_commit.lua
+  lua/mylua/pseudo_moran.lua
+  lua/mylua/reverse_comment.lua
+  lua/mylua/super_comment_preedit.lua
+  lua/mylua/super_lookup.lua
+  lua/zamo.lua
+  lua/zamo/force_upper_aux.lua
+  lua/zamo/key_binder.lua
+  lua/zamo/super_filter.lua
+  lua/zamo/super_processor.lua
+  lua/zamo/super_tips.lua
+  lua/zamo/unicode.lua
+  lua/zamo/userdb.lua
+  lua/zamo/zamo.lua
+  lua/zrmdb.txt
+  opencc/chinese_english.json
+  opencc/chinese_english.txt
+  opencc/emoji.json
+  opencc/emoji.txt
+  opencc/english_chinese.txt
+  opencc/moran_TSCharacters.txt
+  opencc/moran_TSPhrases.txt
+  opencc/moran_dzing_variants.txt
+  opencc/moran_pinyinhint.json
+  opencc/moran_pinyinhint.txt
+  opencc/moran_t2dzing.json
+  opencc/moran_t2s.json
+  opencc/others.txt

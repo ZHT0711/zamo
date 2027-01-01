@@ -1,0 +1,29 @@
+# encoding: utf-8
+---
+recipe:
+  Rx: ZHT0711/zamo:dicts
+  args:
+  description: >-
+    Update Zamo Wanxiang dictionaries only (zamo_pro.dict.yaml and dicts/*.dict.yaml)
+    without modifying schemas, Lua scripts, OpenCC data, or user-owned files.
+
+install_files: >-
+  zamo_pro.dict.yaml
+  dicts/cn&en.dict.yaml
+  dicts/cuoyin.pro.dict.yaml
+  dicts/diming.pro.dict.yaml
+  dicts/duoyin.pro.dict.yaml
+  dicts/fangyan.pro.dict.yaml
+  dicts/huaxue.pro.dict.yaml
+  dicts/jichu.pro.dict.yaml
+  dicts/lianxiang.pro.dict.yaml
+  dicts/mingren.pro.dict.yaml
+  dicts/moqi_moe.dict.yaml
+  dicts/renming.pro.dict.yaml
+  dicts/shici.pro.dict.yaml
+  dicts/taifeng.pro.dict.yaml
+  dicts/wuzhong.pro.dict.yaml
+  dicts/yaopin.pro.dict.yaml
+  dicts/yiren.pro.dict.yaml
+  dicts/yixue.pro.dict.yaml
+  dicts/zi.pro.dict.yaml

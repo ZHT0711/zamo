@@ -47,6 +47,9 @@ jobs:
       - name: Validate YAML files and dictionary headers
         run: python3 .github/scripts/validate-yaml.py
 
+      - name: Validate Plum recipes and grammar naming
+        run: python3 .github/scripts/validate-recipes.py
+
       - name: Validate schema switches, bindings, and simplifiers
         run: |
           python3 .github/scripts/validate-schema.py

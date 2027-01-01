@@ -2,12 +2,47 @@
 
 雑䁿是一套以 **小鹤双拼 + 墨奇码** 为主的个人 Rime 配置。平时可以只打双拼，遇到重码时直接在音节后加墨奇辅助码。整句输入使用万象词库和语法模型，字词候选结合魔然的固定字词表、PIN 置顶和候选重排。
 
-## 在小狼毫中上手
+## 安装与更新
 
-1. 安装小狼毫。右键小狼毫托盘图标，打开「用户文件夹」，备份现有配置。[小狼毫下载](https://github.com/rime/weasel/releases)
-2. 下载或克隆本仓库，把根目录的方案、字典、配置 YAML 文件和 `custom_phrase.txt`，以及 `dicts/`、`lua/`、`opencc/` 按原有层级复制到用户文件夹。保留本机的 `user.yaml`、`installation.yaml` 和 `*.userdb/`。已有同名 `.custom.yaml` 且希望保留原设置时，把所需设置合并到同一个 `patch` 中。
-3. 单独下载上游的 `wanxiang-lts-zh-hans.gram`，改名为 `zamo-lts-zh-hans.gram`，放到用户文件夹根目录，与 `zamo_pro.schema.yaml` 同级。[万象语法模型下载](https://github.com/amzxyz/rime-wanxiang-data/releases/tag/LTS)
-4. 右键小狼毫托盘图标，选择「重新部署」。在输入框中按 `Ctrl` + 反引号打开方案选单，选择 **雑䁿**。
+### 方式一：使用东风破（Rime Plum）一键安装与更新（推荐）
+
+本仓库根目录提供标准 [东风破（Plum）](https://github.com/rime/plum) 配方，支持一键首次安装、安全更新托管文件，以及仅更新词库：
+
+| 场景 | 东风破命令 | 说明 |
+| --- | --- | --- |
+| 首次安装 | `bash rime-install ZHT0711/zamo` | 安装全部方案、词库、`lua/`、`opencc/`，以及初始 `.custom.yaml`、`custom_phrase.txt`、`lua/data/tips_user.txt`。 |
+| 日常安全更新 | `bash rime-install ZHT0711/zamo:update` | 仅刷新托管方案、词库、`lua/` 与 `opencc/`；**不会覆盖** `user.yaml`、`installation.yaml`、`*.userdb/`、`*.custom.yaml`、`custom_phrase.txt` 和 `lua/data/tips_user.txt`。 |
+| 仅更新词库 | `bash rime-install ZHT0711/zamo:dicts` | 仅刷新 `zamo_pro.dict.yaml` 和 `dicts/` 下的词库文件。 |
+
+### 下载万象语法模型（无需改名）
+
+主方案 `zamo_pro.schema.yaml` 直接引用上游模型名 `wanxiang-lts-zh-hans`。请从 [万象语法模型发布页](https://github.com/amzxyz/rime-wanxiang-data/releases/tag/LTS) 下载 `wanxiang-lts-zh-hans.gram`，直接放入 Rime 用户文件夹根目录（与 `zamo_pro.schema.yaml` 同级），**无需重命名**。
+
+例如在终端中直接下载到用户文件夹（将 `<RIME_USER_DIR>` 替换为下表对应路径）：
+
+```bash
+curl -fL -o "<RIME_USER_DIR>/wanxiang-lts-zh-hans.gram" \
+  "https://github.com/amzxyz/rime-wanxiang-data/releases/download/LTS/wanxiang-lts-zh-hans.gram"
+```
+
+> **旧版本迁移提示**：如果此前按旧说明将模型文件重命名为 `zamo-lts-zh-hans.gram`，更新后直接将其改回 `wanxiang-lts-zh-hans.gram` 即可；若暂不改名，可在 `zamo_pro.custom.yaml` 的 `patch` 下添加 `grammar/language: zamo-lts-zh-hans` 后重新部署。
+
+### 各平台部署说明
+
+| 平台与客户端 | 用户文件夹路径 | 安装与部署要点 |
+| --- | --- | --- |
+| **Windows（小狼毫 Weasel）** | `%APPDATA%\Rime` | 安装 [小狼毫](https://github.com/rime/weasel/releases)。右键托盘图标打开「用户文件夹」备份现有配置；在 Git Bash 中用 `rime_dir="$APPDATA/Rime" bash rime-install ZHT0711/zamo` 安装（或手动复制），放入 `wanxiang-lts-zh-hans.gram`，右键托盘选择「重新部署」，按 `Ctrl` + `` ` `` 选择 **雑䁿**。 |
+| **macOS（鼠须管 Squirrel）** | `~/Library/Rime` | 安装 [鼠须管](https://rime.im/)。在终端运行 `rime_frontend=squirrel bash rime-install ZHT0711/zamo`（更新用 `ZHT0711/zamo:update`），放入 `wanxiang-lts-zh-hans.gram`，点击顶部菜单栏鼠须管图标选择「重新部署」。 |
+| **Linux（fcitx5-rime / ibus-rime）** | `~/.local/share/fcitx5/rime` 或 `~/.config/ibus/rime` | 在终端运行 `rime_frontend=fcitx5-rime bash rime-install ZHT0711/zamo`（IBus 用 `rime_frontend=ibus-rime`，更新用 `ZHT0711/zamo:update`），放入 `wanxiang-lts-zh-hans.gram` 后在输入法托盘执行「重新部署」。 |
+| **Android（同文输入法 Trime）** | `/sdcard/rime`（以同文「设置 -> 目录」为准） | 下载仓库文件，将托管的根目录 YAML、初始 `.custom.yaml`、`custom_phrase.txt`、`dicts/`、`lua/`、`opencc/` 以及 `wanxiang-lts-zh-hans.gram` 按原层级放入同文数据目录，然后在同文设置中点击「部署」。日常更新时跳过 `user.yaml`、`installation.yaml`、`*.userdb/`、`*.custom.yaml`、`custom_phrase.txt` 和 `lua/data/tips_user.txt`。 |
+| **iOS（仓输入法 / 元书 Hamster）** | 应用内 `RIME` 目录 | 通过系统「文件」App 或应用内 Wi-Fi 文件传输，将上述配置目录与 `wanxiang-lts-zh-hans.gram` 放入 `RIME` 根目录（与 `zamo_pro.schema.yaml` 同级），然后在应用中执行「重新部署」。日常更新时同样保留个人补丁、`custom_phrase.txt`、`lua/data/tips_user.txt` 与 `*.userdb/`。 |
+
+### 方式二：手动复制安装与更新
+
+1. 备份现有 Rime 用户文件夹。
+2. 下载或克隆本仓库，将根目录的方案、字典、配置 YAML 文件和 `custom_phrase.txt`，以及 `dicts/`、`lua/`、`opencc/` 按原有层级复制到用户文件夹（无需复制 `.github/`、`profiling/` 或配方文件）。
+3. 保留本机的 `user.yaml`、`installation.yaml` 和 `*.userdb/`；日常手动更新时同时保留已修改的 `*.custom.yaml`、`custom_phrase.txt` 和 `lua/data/tips_user.txt`（如需新增配置项，合并到对应 `.custom.yaml` 的 `patch` 中）。
+4. 放入 `wanxiang-lts-zh-hans.gram`，重新部署后选择 **雑䁿**。
 
 ## 墨奇辅助码
 

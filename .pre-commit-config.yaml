@@ -1,0 +1,60 @@
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: check-merge-conflict
+      - id: check-json
+      - id: check-yaml
+        exclude: \.dict\.yaml$
+      - id: trailing-whitespace
+        files: ^(\.github/|\.pre-commit-config\.yaml$|AGENTS\.md$|README\.md$|(.*\.)?recipe\.yaml$)
+
+  - repo: local
+    hooks:
+      - id: validate-yaml
+        name: Validate Rime YAML and dict headers
+        entry: python3 .github/scripts/validate-yaml.py
+        language: system
+        files: \.(ya?ml)$
+        pass_filenames: false
+
+      - id: validate-recipes
+        name: Validate Plum recipes and grammar naming
+        entry: python3 .github/scripts/validate-recipes.py
+        language: system
+        files: ^(recipe\.yaml|.*\.recipe\.yaml|[^/]+\.yaml|dicts/.*|lua/.*|opencc/.*|custom_phrase\.txt|\.github/scripts/validate-recipes\.py)$
+        pass_filenames: false
+
+      - id: validate-schema
+        name: Validate schema switches, bindings, and simplifiers
+        entry: bash -c 'python3 .github/scripts/validate-schema.py && python3 .github/tests/validate-schema.py'
+        language: system
+        files: ^([^/]+\.schema\.yaml|default\.yaml|\.github/(scripts|tests)/validate-schema\.py)$
+        pass_filenames: false
+
+      - id: lua-syntax
+        name: Check Lua syntax (luac -p)
+        entry: bash -c 'for f in "$@"; do luac -p "$f"; done' --
+        language: system
+        files: ^lua/.*\.lua$
+
+      - id: translator-gc
+        name: Check translator GC policy and candidate stream
+        entry: bash -c 'if command -v lua5.4 >/dev/null 2>&1; then exec lua5.4 .github/tests/translator_gc.lua; else exec lua .github/tests/translator_gc.lua; fi'
+        language: system
+        files: ^(lua/mylua/pseudo_moran\.lua|\.github/tests/translator_gc\.lua)$
+        pass_filenames: false
+
+      - id: pseudo-moran-test
+        name: Check pseudo_moran translator behavior
+        entry: bash -c 'if command -v lua5.4 >/dev/null 2>&1; then exec lua5.4 .github/tests/pseudo_moran.lua; else exec lua .github/tests/pseudo_moran.lua; fi'
+        language: system
+        files: ^(lua/mylua/pseudo_moran\.lua|\.github/tests/pseudo_moran\.lua)$
+        pass_filenames: false
+
+      - id: dict-sync-test
+        name: Exercise offline dictionary sync fixture
+        entry: python3 .github/tests/dict-sync.py
+        language: system
+        files: ^\.github/(workflows/(update-dicts|validate-dict-sync)\.yml|scripts/sync-dicts\.sh|tests/dict-sync\.py)$
+        pass_filenames: false
