@@ -37,11 +37,18 @@ find lua -name '*.lua' -print0 | xargs -0 -n1 luac -p
 # Translator GC policy & candidate stream test
 lua5.4 .github/tests/translator_gc.lua
 
+# pseudo_moran translator behavior test
+lua5.4 .github/tests/pseudo_moran.lua
+
 # YAML & .dict.yaml header validation
 python3 .github/scripts/validate-yaml.py
 
 # Plum recipes & grammar naming validation
 python3 .github/scripts/validate-recipes.py
+
+# Schema switches, bindings, and simplifiers validation
+python3 .github/scripts/validate-schema.py
+python3 .github/tests/validate-schema.py
 
 # Offline dictionary sync fixture test
 python3 .github/tests/dict-sync.py
