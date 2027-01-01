@@ -41,5 +41,13 @@ jobs:
       - name: Check translator GC policy and candidate stream
         run: lua5.4 .github/tests/translator_gc.lua
 
+      - name: Check pseudo_moran translator behavior
+        run: lua5.4 .github/tests/pseudo_moran.lua
+
       - name: Validate YAML files and dictionary headers
         run: python3 .github/scripts/validate-yaml.py
+
+      - name: Validate schema switches, bindings, and simplifiers
+        run: |
+          python3 .github/scripts/validate-schema.py
+          python3 .github/tests/validate-schema.py

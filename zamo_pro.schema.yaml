@@ -41,16 +41,14 @@ switches:
   - name: super_tips # 在输入栏显示提示
     states: [ 提示关, 提示开 ]
     reset: 0
-  - name: prediction
-    states: [ 预测关, 预测开 ]
   - options: [ raw_input, tone_display, full_pinyin, superscript_fuzhu ]
     states: [ 原编码, 有声调, 无声调, 角标辅 ]
   - options: [ comment_off, fuzhu_hint, tone_hint ]
     states: [ 注释关, 辅助开, 读音开 ]
   - name: traditionalization
     states: [ 简体, 繁體 ]
-  - options: [ std_t, std_t2s, std_t2tw, std_t2hk, std_t2jp, std_t2dzing ]
-    states: [ 通, 简, 台, 港, 日, 寍 ]
+  - options: [ std_t, std_t2s, std_t2tw, std_t2hk ]
+    states: [ 通, 简, 台, 港 ]
   - name: inflexible
     states: [ 動詞, 固詞 ]
   - name: char_priority # 反查时单字优先
@@ -107,8 +105,6 @@ engine:
     - simplifier@std_t2s
     - simplifier@std_t2tw
     - simplifier@std_t2hk
-    # - simplifier@std_t2jp
-    # - simplifier@std_t2dzing
     - simplifier@chinese_english # 中英翻译切换
     - simplifier@pinyinhint # 汉字拼音提示切换
     - lua_filter@*zamo.super_filter
@@ -165,7 +161,6 @@ key_binder:
   bindings:
     - { when: composing, accept: "Control+e", toggle: chinese_english }
     - { when: composing, accept: "Control+m", toggle: chaifen_switch }
-    - { when: composing, accept: "Control+Q", toggle: moqi_ultra_all }
     - { when: composing, accept: "Control+a", toggle: fuzhu_hint }
     - { when: composing, accept: "Control+s", toggle: tone_display }
     - { when: composing, accept: "Control+T", toggle: super_tips }
@@ -175,16 +170,14 @@ key_binder:
     - { when: composing, accept: "Control+N", toggle: emoji }
     - { when: composing, accept: "Control+S", toggle: full_shape }
     - { when: composing, accept: "Control+A", toggle: ascii_punct }
-    - { when: composing, accept: "Control+P", toggle: prediction }
     - { when: composing, accept: "Control+C", toggle: pinyinhint }
-    - { when: composing, accept: "Control+u", toggle: unicode_comment }
     - { match: "[a-z]{1,4}", accept: ":", send_sequence: "/1" }
     - { when: has_menu, accept: minus, send: Page_Up }
     - { when: has_menu, accept: equal, send: Page_Down }
     - { when: composing, accept: Alt+Left, send: Shift+Left }
     - { when: composing, accept: Alt+Right, send: Shift+Right }
     - { when: always, toggle: ascii_punct, accept: Control+Shift+numbersign } # 切换中英标点
-    - { when: always, toggle: std_opencc, accept: Control+Shift+dollar } # 切换简繁
+    - { when: always, toggle: traditionalization, accept: Control+Shift+dollar } # 切换简繁
     - { when: always, accept: Shift+space, select: .next } #下一个方案
     - { match: "^›+$", accept: "backslash", send_sequence: '{Clear}{backslash}' }
     - { match: "^›+$", accept: "comma", send_sequence: '{Clear}{comma}' }
@@ -336,6 +329,8 @@ moran:
   charset: simp # simp 简体，trad 繁体，both 两者都显示
   shorthands: false # 略码造词
   disable_sentence_candidates_upto: 1 # 至少输入两码才生成整句候选
+  enable_model_candidate: false # 默认单次整句查询，设为 true 可额外启用纯语法模型候选
+  max_candidates: 30 # 限制整句查询候选上限（5 页 × 6 候选）
   english:
     add_word:
       enable: true
@@ -419,18 +414,6 @@ std_t2tw:
   #tips: all
   tags: [ abc, number ]
 
-std_t2jp:
-  opencc_config: t2jp.json
-  option_name: std_t2jp
-  tips: all
-  tags: [ abc, number ]
-
-std_t2dzing:
-  opencc_config: moran_t2dzing.json
-  option_name: std_t2dzing
-  tips: all
-  tags: [ abc, number ]
-
 chinese_english:
   option_name: chinese_english
   opencc_config: chinese_english.json
@@ -458,70 +441,6 @@ paired_punct:
 quick_symbol_text:
   __include: zamo_symbols:/quick_symbol_text
 
-# 工具格式与联想
+# 工具
 calculator:
   trigger: "V"
-
-# 日期和时间模板
-# 日期使用 Y/y（四位/两位年）、m/n（月）、d/j（日）。
-# 时间使用 H/G（24 小时）、I/l（12 小时）、M（分）、S（秒）、p/P（am/pm）。
-# m、d、H、I 有前导零。A 为中文时段，O/o 为带或不带冒号的时区。
-# 反斜杠转义单个字符，[[...]] 保留整段字面量。
-date_formats:
-  - "Y年m月d日"
-  - "Y-m-d"
-  - "Y/m/d"
-  - "Y.m.d"
-  - "Ymd"
-  - "Y年n月j日"
-  - "y年n月j日"
-  - "n月j日"
-
-time_formats:
-  - "H:M"
-  - "H点M分"
-  - "H:M:S"
-  - "H时M分S秒"
-  - "AI:M"
-  - "I:M P"
-
-datetime_formats:
-  - "Y-m-d H:M:S"
-  - "Y-m-dTH:M:S O"
-  - "YmdHMS"
-  - "Y年m月d日 H点M分"
-  - "y/m/d I:M p"
-
-input_stats:
-  db_name: "stats" # 自定义统计数据库路径
-  triggers:
-    clear: "/qctj" # 清除数据（推荐长一点防误触）
-    today: "/rtj" # 查今日（日统计）
-    week: "/ztj" # 查本周（周统计）
-    month: "/ytj" # 查本月（月统计）
-    year: "/ntj" # 查本年（年统计）
-    total: "/tj" # 查生涯（总统计）
-    history: "/htj" # 时光机：查历史。用法示例输入：/htj20231015，从年月日依次递进，以t间隔查区间/htj20231015t20240102
-
-user_predict:
-  db_name: predict # 数据库名称（默认 predict，将生成 predict.userdb 文件夹）
-  mobile_predict_style: post # 移动端联想模式："post"（上屏后弹出预测候选）| "reorder"（输入时调频）| "off"（关闭）
-  # 上面的开关是总开关，开启后pc端自动为上下文调频模式，不再有弹出模式。
-  enable_fallback_reorder: false # 同码回删再输首次交换
-  max_candidates: 10 # 屏幕最多显示的联想词数量
-  max_predictions: 3 # 连续触发预测的最高次数限制
-  expiry_days: 90 # 绝对寿命（天）：不命中则物理销毁
-  activation_days: 7 # 激活期限（天）：冷冻期内输入第2次转正
-  max_memory_branches: 15 # 分支上限：单前缀最多保留15个后续预测
-  decay_rate: 0.85 # 衰减率：单日时间权重打 85 折
-  context_timeout: 5000 # 上文超时时间毫秒
-  custom_classifiers:
-    # 数字后量词调频，如平时chuan传，输入数字后，首选为串，结果如：1串，想关闭清空列表即可
-    - 个只名位口人头匹条群批伙多 # 人物动物
-    - 张把件台部块根颗粒滴片朵面扇顶栋座所辆艘架盏支枝杆 # 物品建筑
-    - 双对副套打串束排阵堆叠摞扎 # 成组集合
-    - 杯瓶盒包份碗锅盆桶袋罐盘 # 包装容器
-    - 次场局回趟顿番遍声项宗桩款步招 # 动作事件
-    - 年月天周岁秒分刻代期届任夜季 # 时间周期
-    - 本册篇首句段卷幅节堂门帖字行 # 文化作品
-    - 米寸尺里斤两吨克升元角毛笔百千万亿 # 度量货币
