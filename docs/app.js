@@ -4,8 +4,8 @@ const escapeText = value => String(value).replace(/[&<>"']/g, x => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
 })[x])
 const icon = name => `<svg class="icon" aria-hidden="true"><use href="#${name}"/></svg>`
-const button = (text, attr, value, selected) =>
-  `<button data-${attr}="${escapeText(value)}" ${selected == null ? "" : `aria-pressed="${selected}"`}>${escapeText(text)}</button>`
+const button = (text, attr, value, selected, label) =>
+  `<button data-${attr}="${escapeText(value)}"${selected == null ? "" : ` aria-pressed="${selected}"`}${label ? ` aria-label="${escapeText(label)}"` : ""}>${escapeText(text)}</button>`
 const empty = message => `<div class="empty">${escapeText(message)}</div>`
 function syncTheme() {
   const dark = document.documentElement.dataset.theme === "dark"
@@ -38,6 +38,12 @@ function focusQuery() {
   }
 }
 $("find").onclick = focusQuery
+document.querySelector(".skip-link")?.addEventListener("click", e => {
+  e.preventDefault()
+  const main = $("main")
+  main.focus()
+  main.scrollIntoView({block: "start"})
+})
 if (/Mac|iPhone|iPad/.test(navigator.platform)) $("find").querySelector("kbd").textContent = "⌘ K"
 document.addEventListener("keydown", e => {
   if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.isComposing && e.key.toLowerCase() === "k") {
@@ -120,18 +126,25 @@ async function queryTable(name, options) {
   }
 }
 
-let toastTimer
+let toastTimer, toastFrame
 async function copy(text) {
   const toast = document.querySelector(".toast")
+  let message
   try {
     await navigator.clipboard.writeText(text)
-    toast.textContent = "已复制 " + text
+    message = "已复制 " + text
   } catch {
-    toast.textContent = "请手动复制 " + text
+    message = "请手动复制 " + text
   }
   clearTimeout(toastTimer)
-  toast.hidden = false
-  toastTimer = setTimeout(() => { toast.hidden = true }, 1900)
+  cancelAnimationFrame(toastFrame)
+  toast.textContent = ""
+  toast.classList.add("visible")
+  toastFrame = requestAnimationFrame(() => { toast.textContent = message })
+  toastTimer = setTimeout(() => {
+    toast.classList.remove("visible")
+    toast.textContent = ""
+  }, 1900)
 }
 
 // Split the first field by code point, including characters outside the BMP.
@@ -150,8 +163,8 @@ function setupPreview() {
   tested = new Map(Object.entries(guidePreview.verified))
   singles = new Map(guidePreview.singles.map(line => line.split("\t").slice(0, 2)))
   $("total").textContent = guidePreview.total.toLocaleString("zh-CN")
-  $("examples").innerHTML = "<span>例字</span>" + [...guidePreview.examples].map(c => button(c, "char", c)).join("")
-  $("quick").innerHTML = "<span>示例</span>" + ["数据库","工具链","相似度","jqxx"].map(x => button(x,"code",x)).join("")
+  $("examples").innerHTML = "<span>例字</span>" + [...guidePreview.examples].map(c => button(c, "char", c, null, `查看例字 ${c}`)).join("")
+  $("quick").innerHTML = "<span>示例</span>" + ["数据库","工具链","相似度","jqxx"].map(x => button(x,"code",x,null,`查询示例 ${x}`)).join("")
 }
 let splitTimer
 async function lookup(query) {
@@ -195,7 +208,7 @@ function showChoices() {
   const pages = Math.ceil(options.length / choiceSize)
   const start = choicePage * choiceSize
   const items = options.slice(start, start + choiceSize)
-  $("choices").innerHTML = (options.length > 1 ? items.map(x => button(x, "select", x, x === current)).join("") : "") +
+  $("choices").innerHTML = (options.length > 1 ? items.map(x => button(x, "select", x, x === current, `选择汉字 ${x}`)).join("") : "") +
     (pages > 1 ? '<div class="more-choices"><button data-choice="-1" ' + (choicePage ? "" : "disabled") +
       '>上一组</button> ' + (choicePage+1) + ' / ' + pages + ' <button data-choice="1" ' +
       (choicePage+1 === pages ? "disabled" : "") + '>下一组</button></div>' : "") +
@@ -251,12 +264,12 @@ function showChar(c, index = 0) {
   $("drawing").innerHTML = `<article class="board">
     <div class="character">
       <div class="sheet"><span>${entry}</span></div>
-      <div class="reading">${sounds.map((s,i) => button(s.slice(2), "sound", i, i === index)).join("")}</div>
+      <div class="reading">${sounds.map((s,i) => button(s.slice(2), "sound", i, i === index, `切换读音 ${s.slice(2)}`)).join("")}</div>
     </div>
     <div class="details">
       <div class="fact primary"><span>${sp ? "全码" : "辅码"}</span>
         <button class="copy" data-copy="${target}" aria-label="复制 ${target}" title="复制编码"><code>${target}</code>${icon("copy")}</button>
-        <button class="textlink" data-code="${entry}">查简码 ${icon("arrow")}</button>
+        <button class="textlink" data-code="${entry}" aria-label="查简码：${entry}">查简码 ${icon("arrow")}</button>
       </div>
       ${sp ? `<div class="fact"><span>小鹤双拼</span><code>${sp}</code></div>` : ""}
       <div class="fact"><span>墨奇拆分</span><div class="roots">${part(start, 0)}<i>+</i>${part(end, 1)}</div></div>
@@ -328,7 +341,10 @@ let filter = "featured", page = 0, term = "", debounce, searchVersion = 0
 const pageSize = 18
 const filters = [["featured","常用"],["all","全部"],["1","一码"],["2","二码"],["3","三码"],["4","四码"],["5","五码"]]
 function keymap() {
-  return keyboard(k => `<button data-code="${k}">${k}<b>${escapeText(singles.get(k))}</b></button>`)
+  return keyboard(k => {
+    const word = escapeText(singles.get(k))
+    return `<button data-code="${k}" aria-label="${k} 键，一码字 ${word}">${k}<b>${word}</b></button>`
+  })
 }
 async function search(nextPage = 0, scroll = false) {
   clearTimeout(debounce)
@@ -385,10 +401,10 @@ function display(lines, total, partial = false) {
     const alt = proof?.[2] ? proof.slice(2) : null
     const list = words.map(word => {
       const hit = (term && word.toLowerCase().includes(term)) || (!term && proof?.[0] === word)
-      return `<button class="word${hit ? " hit" : ""}" data-char="${escapeText(word)}" title="查看拆字">${escapeText(word)}</button>`
+      return `<button class="word${hit ? " hit" : ""}" data-char="${escapeText(word)}" aria-label="${escapeText(word)}，查看拆字" title="查看拆字">${escapeText(word)}</button>`
     }).join("")
     const selected = proof ? `${escapeText(proof[0])} <kbd>${proof[1] === 1 ? "空格" : ";"}</kbd>` : "—"
-    return `<tr><td><button data-copy="${escapeText(k)}" title="复制编码"><code>${escapeText(k)}</code>${icon("copy")}</button></td>
+    return `<tr><td><button data-copy="${escapeText(k)}" aria-label="复制编码 ${escapeText(k)}" title="复制编码"><code>${escapeText(k)}</code>${icon("copy")}</button></td>
       <td>${list}</td><td>${selected}${alt ? `<small class="alt">${escapeText(alt[0])} <code>${escapeText(alt[1])}</code> 空格</small>` : ""}</td></tr>`
   }).join("")
   $("results").innerHTML = results ? `<div class="tools"><strong>${title} · ${count} 组</strong><span>点编码复制，点字词看拆法</span></div>

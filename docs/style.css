@@ -9,7 +9,7 @@
   --tint: #e8edff;
   --soft: #f6f6f7;
   --line: #e2e2e6;
-  --stroke: #c9cbd3;
+  --stroke: #8a8c96;
   --good: #087854;
   --bad: #b2353c;
   --grid: #cfd9f6;
@@ -26,7 +26,7 @@
   --tint: #303a61;
   --soft: #252529;
   --line: #36363a;
-  --stroke: #505057;
+  --stroke: #72727b;
   --good: #63d7ae;
   --bad: #ff9499;
   --grid: #41496a;
@@ -50,6 +50,21 @@ button:disabled { opacity: .45; cursor: default }
 button,a { transition: color .15s, background-color .15s, border-color .15s }
 button:enabled:hover,a:hover,summary:hover { color: var(--brand) }
 :focus-visible { outline: 2px solid var(--brand); outline-offset: 3px }
+.skip-link {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  z-index: 10;
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  transform: translateY(-200%);
+}
+.skip-link:focus,.skip-link:focus-visible { transform: translateY(0); color: #fff }
+main:focus { outline: none }
 code { color: var(--brand); font: 600 16px/1.5 var(--mono) }
 kbd {
   display: inline-block;
@@ -80,16 +95,17 @@ nav a[aria-current] { color: var(--brand); font-weight: 600 }
 .actions { gap: 18px }
 .install span,.github { color: var(--muted) }
 .install { border-right: 1px solid var(--line); line-height: 22px; padding-right: 20px }
-#theme { width: 42px; height: 23px; background: var(--soft); border: 1px solid var(--stroke); border-radius: 18px; padding: 1px }
-#theme span { display: grid; place-items: center; border-radius: 50%; width: 19px; height: 19px; background: var(--bg); box-shadow: 0 1px 3px #0002; transition: transform .2s }
+#theme { width: 44px; height: 26px; background: var(--soft); border: 1px solid var(--stroke); border-radius: 18px; padding: 2px }
+#theme span { display: grid; place-items: center; border-radius: 50%; width: 20px; height: 20px; background: var(--bg); box-shadow: 0 1px 3px #0002; transition: transform .2s }
 #theme .icon { width: 14px; height: 14px }
-#theme[aria-checked="true"] span { transform: translateX(19px) }
+#theme[aria-checked="true"] span { transform: translateX(18px) }
 .wrap { width: min(864px, 90%); margin-inline: auto }
 main { min-height: calc(100vh - 142px); padding: 44px 0 56px }
 main>section { scroll-margin-top: 120px }
 footer.wrap { justify-content: space-between; flex-wrap: wrap; gap: 12px; border-top: 1px solid var(--line); padding: 26px 0; font-size: 13px; color: var(--muted) }
 footer div { gap: 18px }
-.toast { position: fixed; bottom: 32px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 8px 16px; border-radius: 8px; z-index: 3 }
+.toast { position: fixed; bottom: 32px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 8px 16px; border-radius: 8px; z-index: 3; opacity: 0; pointer-events: none; transition: opacity .15s }
+.toast.visible { opacity: 1 }
 
 /* Lookup */
 .lead>div:first-child { justify-content: space-between; gap: 12px }
@@ -97,7 +113,10 @@ footer div { gap: 18px }
 .query { margin-top: 24px }
 form { gap: 12px; padding: 0 10px 0 17px; height: 52px; border: 1px solid var(--stroke); border-radius: 10px; color: var(--muted) }
 form:focus-within,.practice input:focus { box-shadow: 0 0 0 3px var(--tint); border-color: var(--brand) }
-form input { width: 100%; height: 100%; font-size: 17px; color: var(--text); outline: none }
+form input { width: 100%; height: 100%; font-size: 17px; color: var(--text) }
+form input:focus,.practice input:focus { outline: 2px solid transparent }
+form input:focus-visible { outline: 2px solid var(--brand); outline-offset: -4px; border-radius: 6px }
+.practice input:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px }
 input::placeholder { color: var(--muted); opacity: .86 }
 .submit { height: 32px; width: 37px; flex: none; justify-content: center; border-radius: 6px }
 .submit:hover { background: var(--tint) }
@@ -159,7 +178,7 @@ input::placeholder { color: var(--muted); opacity: .86 }
 .fact i { font-style: normal; color: var(--muted) }
 .practice { display: grid; gap: 9px; border-left: 1px solid var(--line); padding: 0 0 0 28px }
 .practice label { font-weight: 600 }
-.practice input { outline: none; width: 100%; font: 18px/1.6 var(--mono); padding: 5px 12px; background: var(--bg); border: 1px solid var(--stroke); border-radius: 7px; letter-spacing: .12em }
+.practice input { width: 100%; font: 18px/1.6 var(--mono); padding: 5px 12px; background: var(--bg); border: 1px solid var(--stroke); border-radius: 7px; letter-spacing: .12em }
 .practice output { color: var(--muted); font-size: 13px }
 .practice .good { color: var(--good) }
 .practice .bad { color: var(--bad) }
