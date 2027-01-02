@@ -53,6 +53,15 @@ jobs:
       - name: Check public shortcut vocabulary and browser data
         run: python3 tools/guide.py --check
 
+      - name: Check web guide JavaScript syntax
+        run: |
+          node --check docs/app.js
+          node --check docs/lookup.js
+          node --check docs/characters.js
+
+      - name: Run web guide unit tests
+        run: node --test tools/guide.test.cjs
+
       - name: Validate schema switches, bindings, and simplifiers
         run: |
           python3 .github/scripts/validate-schema.py

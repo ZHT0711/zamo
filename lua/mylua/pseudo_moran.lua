@@ -134,7 +134,37 @@ local function emit_injections(env, translation, fixed_cands, is_sentence_making
     end
 end
 
+local function warn_missing_grammar(config)
+    local warn = log and (log.warning or log.error)
+    if not (rime_api and rime_api.get_user_data_dir and warn) then
+        return
+    end
+    local lang = config:get_string("grammar/language")
+    if not lang or lang == "" then return end
+    local filename = lang .. ".gram"
+    local dirs = { rime_api.get_user_data_dir() }
+    if rime_api.get_shared_data_dir then
+        dirs[#dirs + 1] = rime_api.get_shared_data_dir()
+    end
+    for _, dir in ipairs(dirs) do
+        if dir and dir ~= "" then
+            local f = io.open(dir .. "/" .. filename, "rb")
+            if f then
+                f:close()
+                return
+            end
+        end
+    end
+    warn(string.format(
+        "[zamo] grammar file '%s' not found in Rime user/shared data dir; "
+        .. "grammar scoring is inactive. Download it from "
+        .. "https://github.com/amzxyz/rime-wanxiang-data/releases/tag/LTS",
+        filename
+    ))
+end
+
 function top.init(env)
+    warn_missing_grammar(env.engine.schema.config)
     -- Rime 組件
     env.fixed = Component.Translator(env.engine, "", "table_translator@fixed")
     env.smart = Component.Translator(env.engine, "", "script_translator@frequency")

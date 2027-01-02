@@ -309,4 +309,40 @@ do
     assert(#out == 1 and out[1] == only and only.type == "pinned")
 end
 
+-- 9. Missing grammar .gram file logs a clear initialization warning, silent when present.
+do
+    local warnings = {}
+    local prev_api, prev_log = rime_api, log
+    local tmp_dir = os.tmpname()
+    os.remove(tmp_dir)
+    assert(os.execute('mkdir -p "' .. tmp_dir .. '"'))
+    rime_api = {
+        get_user_data_dir = function() return tmp_dir end,
+        get_shared_data_dir = function() return tmp_dir end,
+    }
+    log = { warning = function(msg) warnings[#warnings + 1] = msg end }
+
+    run_case({
+        input = "hc",
+        strings = { ["grammar/language"] = "wanxiang-lts-zh-hans" },
+    })
+    assert(#warnings == 1 and warnings[1]:find("wanxiang%-lts%-zh%-hans%.gram", 1) ~= nil,
+        "expected missing grammar warning, got " .. tostring(warnings[1]))
+
+    local gram_path = tmp_dir .. "/wanxiang-lts-zh-hans.gram"
+    local f = assert(io.open(gram_path, "wb"))
+    f:write("stub")
+    f:close()
+    warnings = {}
+    run_case({
+        input = "hc",
+        strings = { ["grammar/language"] = "wanxiang-lts-zh-hans" },
+    })
+    assert(#warnings == 0, "expected no warning when grammar file exists")
+
+    os.remove(gram_path)
+    os.remove(tmp_dir)
+    rime_api, log = prev_api, prev_log
+end
+
 print("ok: pseudo_moran translation, bounded buffering, ijrq, fixed injection, delimiters and PINs")

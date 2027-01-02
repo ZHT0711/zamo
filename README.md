@@ -27,6 +27,8 @@ curl -fL -o "<RIME_USER_DIR>/wanxiang-lts-zh-hans.gram" \
   "https://github.com/amzxyz/rime-wanxiang-data/releases/download/LTS/wanxiang-lts-zh-hans.gram"
 ```
 
+> **缺失提示**：`wanxiang-lts-zh-hans.gram` 因体积较大不随本仓库或东风破配方打包。若用户文件夹中缺少该文件，Rime 仍可部署但会静默退化为仅按词库权重排序，整句命中率会明显下降；此时 `zamo_pro` 在初始化阶段会在 Rime 日志中输出一条缺失警告（`[zamo] grammar file 'wanxiang-lts-zh-hans.gram' not found`），按上述命令下载到用户文件夹根目录并重新部署即可恢复语法打分。
+>
 > **旧版本迁移提示**：如果此前按旧说明将模型文件重命名为 `zamo-lts-zh-hans.gram`，更新后直接将其改回 `wanxiang-lts-zh-hans.gram` 即可；若暂不改名，可在 `zamo_pro.custom.yaml` 的 `patch` 下添加 `grammar/language: zamo-lts-zh-hans` 后重新部署。
 
 ### 各平台部署说明

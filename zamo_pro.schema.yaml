@@ -134,16 +134,6 @@ recognizer:
     mixed_V: "^V.*$" # 混合V
     date_offset: "^rq[+-][0-9]*$" # 日期偏移
     unicode: "^U[a-f0-9]+" # Unicode 码位
-    number: "^R[0-9]+[.]?[0-9]*" # 数字与金额
-    sjc: "^[/o]rc\\d+[-+=op]?$"
-    yr1: "^N0[1-9]?0?[1-9]?"
-    yr2: "^N1[02]?0?[1-9]?"
-    yr3: "^N0[1-9]?[1-2]?[1-9]?"
-    yr4: "^N1[02]?[1-2]?[1-9]?"
-    yr5: "^N0[1-9]?3?[01]?"
-    yr6: "^N1[02]?3?[01]?"
-    nyr1: "^N19?[0-9]?[0-9]?[0-1]?[0-9]?[0-9]?[0-9]?"
-    nyr2: "^N20?[0-9]?[0-9]?[0-1]?[0-9]?[0-9]?[0-9]?"
     calculator: "^V.*$" #计算器功能引导
     url: "^(www[.]|https?:|ftp[.:]|mailto:|file:).*$" # URL
     english: '(^[A-Za-z]{4}[A-Za-z]*)|(^[A-Z][A-Za-z]*)|(^[a-z][A-Z][a-zA-Z]*)|(^[a-z][a-z][A-Z][a-zA-Z]*)'
@@ -234,6 +224,8 @@ translator:
   always_show_comments: true
   comment_format: { comment }
 
+# 语法模型文件（wanxiang-lts-zh-hans.gram）不随仓库打包，需单独下载到 Rime 用户目录；
+# 缺失时 Rime 会静默退化为仅按词库权重排序（初始化时 pseudo_moran.lua 会记录警告日志）。
 grammar:
   language: wanxiang-lts-zh-hans
   collocation_max_length: 6
@@ -406,19 +398,19 @@ traditionalize:
 std_t2s:
   opencc_config: moran_t2s.json
   option_name: std_t2s
-  tags: [ abc, number ]
+  tags: [ abc ]
 
 std_t2hk:
   opencc_config: t2hk.json
   option_name: std_t2hk
   #tips: all
-  tags: [ abc, number ]
+  tags: [ abc ]
 
 std_t2tw:
   opencc_config: t2tw.json
   option_name: std_t2tw
   #tips: all
-  tags: [ abc, number ]
+  tags: [ abc ]
 
 chinese_english:
   option_name: chinese_english

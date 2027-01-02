@@ -6,7 +6,10 @@ recipe:
   description: >-
     Install Zamo Rime configuration (小鹤双拼 + 墨奇辅助码 + 万象词库),
     including starter custom patches, custom_phrase.txt, and lua/data/tips_user.txt.
-    For routine updates on an existing installation, use ZHT0711/zamo:update instead.
+    Note: wanxiang-lts-zh-hans.gram is not bundled; download it separately to your
+    Rime user directory (https://github.com/amzxyz/rime-wanxiang-data/releases/tag/LTS)
+    for grammar scoring. For routine updates on an existing installation, use
+    ZHT0711/zamo:update instead.
 
 install_files: >-
   default.yaml

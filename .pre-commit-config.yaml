@@ -29,7 +29,20 @@ repos:
         name: Check public shortcut vocabulary and browser data
         entry: python3 tools/guide.py --check
         language: system
-        files: ^(moran_fixed_simp\.dict\.yaml|tools/(guide\.py|verified\.tsv)|docs/(shortcuts|preview)\.js)$
+        files: ^(moran_fixed_simp\.dict\.yaml|zamo_chaifen\.dict\.yaml|tools/(guide\.py|verified\.tsv)|docs/(shortcuts|preview|characters)\.js)$
+        pass_filenames: false
+
+      - id: js-syntax
+        name: Check web guide JavaScript syntax (node --check)
+        entry: bash -c 'for f in "$@"; do node --check "$f"; done' --
+        language: system
+        files: ^docs/(app|lookup|characters)\.js$
+
+      - id: guide-test
+        name: Run web guide unit tests
+        entry: node --test tools/guide.test.cjs
+        language: system
+        files: ^(docs/.*|tools/guide\.test\.cjs)$
         pass_filenames: false
 
       - id: validate-schema

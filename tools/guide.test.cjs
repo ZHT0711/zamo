@@ -100,3 +100,33 @@ test("a failed decode can be retried without a page reload", async () => {
   const encoded = gzipSync("好nz\t女\t子\thchǎo").toString("base64")
   assert.equal((await lookup({...request, encoded})).length, 1)
 })
+
+test("web guide markup and styles preserve core accessibility guardrails", () => {
+  const html = readFileSync(join(__dirname, "../docs/index.html"), "utf8")
+  const css = readFileSync(join(__dirname, "../docs/style.css"), "utf8")
+  const app = readFileSync(join(__dirname, "../docs/app.js"), "utf8")
+
+  // Skip link points to #main landmark.
+  assert.match(html, /<a\b[^>]*class="skip-link"[^>]*href="#main"/)
+  assert.match(html, /<main\b[^>]*id="main"/)
+
+  // Every <div> with aria-label also declares a role.
+  for (const match of html.matchAll(/<div\b[^>]*aria-label="[^"]*"[^>]*>/g)) {
+    assert.match(match[0], /\brole="group"/, `missing role="group" on ${match[0]}`)
+  }
+
+  // Status toast remains mounted in DOM (no hidden attribute) for screen-reader live updates.
+  assert.match(html, /<div\b[^>]*class="toast"[^>]*role="status"[^>]*>/)
+  assert.doesNotMatch(html, /<div\b[^>]*class="toast"[^>]*\bhidden\b/)
+  assert.doesNotMatch(app, /toast\.hidden\s*=/)
+
+  // Inputs do not suppress focus outlines with outline: none.
+  assert.doesNotMatch(css, /(?:form|practice)\s+input[^{]*\{[^}]*outline:\s*none/)
+
+  // Theme switch hit target is at least 24x24 CSS px.
+  const themeRule = css.match(/#theme\s*\{([^}]*)\}/)
+  assert.ok(themeRule, "missing #theme rule")
+  const height = Number(themeRule[1].match(/height:\s*(\d+)px/)?.[1])
+  const width = Number(themeRule[1].match(/width:\s*(\d+)px/)?.[1])
+  assert.ok(height >= 24 && width >= 24, `expected #theme >= 24x24, got ${width}x${height}`)
+})
